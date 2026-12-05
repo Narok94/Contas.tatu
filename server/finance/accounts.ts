@@ -1,7 +1,13 @@
+import { editRecurring } from '../../src/domain/recurringEdit.js';
 import { randomUUID } from 'node:crypto';
 import type { FinanceDataStore } from '../../src/domain/financeRules.js';
 import { assertMonthOpen, recordPayment } from '../../src/domain/monthOperations.js';
 import { find, invalid, keys, money, ref, text } from './validation.js';
+
+function recurrenceType(value: unknown) {
+  if (value === undefined || value === 'fixed' || value === 'variable') return value as 'fixed' | 'variable' | undefined;
+  throw invalid();
+}
 
 export function accountCommand(s: FinanceDataStore, action: string, m: string, d: Record<string, unknown>) {
   const now = new Date().toISOString();
@@ -19,18 +25,18 @@ export function accountCommand(s: FinanceDataStore, action: string, m: string, d
     keys(d, ['id']); const row = find(s.simpleAccounts, d.id); assertMonthOpen(s, row.month);
     s.simpleAccounts = s.simpleAccounts.filter(a => a.id !== row.id);
   } else if (action === 'recurring.create') {
-    keys(d, ['name', 'initialValue', 'categoryId', 'notes']); const id = randomUUID(); const value = money(d.initialValue);
-    s.recurringDefinitions.push({ id, name: text(d.name)!, startMonth: m, isActive: true,
+    keys(d, ['name', 'initialValue', 'categoryId', 'notes', 'recurrenceType', 'paid']); const id = randomUUID(); const value = money(d.initialValue);
+    if (d.paid !== undefined && typeof d.paid !== 'boolean') throw invalid();
+    const fixed = recurrenceType(d.recurrenceType) === 'fixed';
+    s.recurringDefinitions.push({ recurringValues: fixed ? { [m]: value } : {}, id, name: text(d.name)!, startMonth: m, isActive: true,
       categoryId: ref(d.categoryId, s.categories), notes: text(d.notes, true), createdAt: now });
-    s.recurringMonthlyRecords.push({ id: randomUUID(), definitionId: id, month: m, value, isValueSet: value > 0, status: 'pendente' });
+    s.recurringMonthlyRecords.push({ id: randomUUID(), definitionId: id, month: m, value, isValueSet: d.paid === true || fixed || value > 0, status: d.paid ? 'pago' : 'pendente' });
   } else if (action === 'recurring.edit') {
-    keys(d, ['id', 'name', 'value', 'categoryId', 'notes']); const row = find(s.recurringDefinitions, d.id);
+    keys(d, ['id', 'name', 'value', 'categoryId', 'notes', 'recurrenceType', 'fixedAmount']); const row = find(s.recurringDefinitions, d.id);
     if (m < row.startMonth) throw new Error('Recurring month precedes start');
     Object.assign(row, { name: text(d.name)!, categoryId: ref(d.categoryId, s.categories), notes: text(d.notes, true) });
-    const old = s.recurringMonthlyRecords.find(r => r.definitionId === row.id && r.month === m);
-    const record = { ...old, id: old?.id ?? randomUUID(), definitionId: row.id, month: m,
-      value: money(d.value), isValueSet: true, status: old?.status ?? 'pendente' as const };
-    s.recurringMonthlyRecords = [...s.recurringMonthlyRecords.filter(r => r !== old), record];
+    editRecurring(s, row, m, d.value === undefined ? undefined : money(d.value), recurrenceType(d.recurrenceType),
+      d.fixedAmount === undefined ? undefined : money(d.fixedAmount));
   } else if (action === 'recurring.archive') {
     keys(d, ['id']); const row = find(s.recurringDefinitions, d.id);
     s.recurringDefinitions = s.recurringDefinitions.filter(r => r.id !== row.id);

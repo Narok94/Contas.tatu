@@ -8,6 +8,7 @@ export interface Preview {
   categoryName?: 'Dinheiro' | 'Cartão';
   guided?: true;
   otherCard?: true;
+  recurrenceType?: 'fixed' | 'variable';
   paymentMethod?: PaymentMethod;
 }
 export type GuidedExpense = Pick<Preview, 'name' | 'amount' | 'month' | 'count' | 'paymentMethod'> & { location: string };
@@ -68,6 +69,8 @@ export function previewCommand(p: Preview) {
   if (p.stage && p.stage !== 'ready') throw new Error('Responda às perguntas antes de confirmar.');
   const notes = [p.location && `Local: ${p.location}`, p.guided && p.paymentMethod && !p.cardId && `Pagamento: ${p.otherCard ? 'Outro cartão' : p.paymentMethod}`]
     .filter(Boolean).join('\n') || undefined;
+  if (p.recurrenceType) return { action: 'recurring.create', data: { name: p.name, initialValue: p.amount,
+    recurrenceType: p.recurrenceType, paid: p.paid, categoryId: p.categoryId, notes } };
   if (p.count > 1) return { action: 'installment.create', data: { description: p.name, totalAmount: p.amount, installmentsCount: p.count, creditCardId: p.cardId, categoryId: p.categoryId, notes } };
   if (p.cardId) return { action: 'expense.create', data: { description: p.name, amount: p.amount, cardId: p.cardId, categoryId: p.categoryId } };
   return { action: 'simple.create', data: { name: p.name, value: p.amount, paid: p.paid, categoryId: p.categoryId, notes } };

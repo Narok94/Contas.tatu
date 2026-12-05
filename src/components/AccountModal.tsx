@@ -1,3 +1,5 @@
+import { recurringValue } from '../domain/financeRules';
+import type { RecurrenceType } from '../types/finance';
 import { DialogOverlay } from './DialogOverlay';
 import { InstallmentLifecycle } from './InstallmentLifecycle';
 import { GuidedExpenseFlow } from '../mobile/GuidedExpenseFlow';
@@ -35,6 +37,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   } = useFinance();
 
   const [activeType, setActiveType] = useState<AccountType>('simple');
+  const [recurrenceType, setRecurrenceType] = useState<RecurrenceType>('variable');
+  const [fixedAmount, setFixedAmount] = useState('');
+  const [monthlyValueEdited, setMonthlyValueEdited] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [savingPurchase, setSavingPurchase] = useState(false);
 
@@ -55,6 +60,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   useEffect(() => {
     setOperation('change'); setReason('');
     setAdvanced(false);
+    const def = editingAccount?.type === 'recurring' && store.recurringDefinitions.find(d => d.id === editingAccount.id);
+    const fixed = def ? recurringValue(def, currentMonth) : null;
+    setRecurrenceType(fixed === null ? 'variable' : 'fixed');
+    setFixedAmount(String(fixed ?? editingAccount?.amount ?? ''));
+    setMonthlyValueEdited(false);
     if (editingAccount) {
       setName(editingAccount.name);
       setCategoryId(editingAccount.categoryId || '');
@@ -146,7 +156,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
           editingAccount,
           name.trim(),
           numValue,
-          categoryId || undefined
+          categoryId || undefined,
+          editingAccount.type === 'recurring' ? { recurrenceType, fixedAmount: recurrenceType === 'fixed' ? Number(fixedAmount) : undefined,
+            keepMonthlyValue: !monthlyValueEdited } : undefined
         );
       }
       if (result !== false) onClose();
@@ -165,6 +177,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       result = await createRecurringAccount({
         name: name.trim(),
         initialValue: numValue,
+        recurrenceType,
         categoryId: categoryId || undefined,
         startMonth: currentMonth,
       });
@@ -250,9 +263,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 >
                   <div className="text-xs font-semibold flex items-center gap-1">
                     <Repeat className="w-3 h-3" />
-                    Fixa
+                    Recorrente
                   </div>
-                  <div className="text-[10px] opacity-80 mt-0.5">Repete com R$ 0,00</div>
+                  <div className="text-[10px] opacity-80 mt-0.5">Repete todo mês</div>
                 </button>
 
                 <button
@@ -295,6 +308,16 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             />
           </div>
 
+          {activeType === 'recurring' && (
+            <label className="block text-sm">Tipo de recorrência
+              <select className="block w-full rounded-lg border p-2" value={recurrenceType}
+                onChange={e => setRecurrenceType(e.target.value as RecurrenceType)}>
+                <option value="variable">Valor variável</option>
+                <option value="fixed">Valor fixo</option>
+              </select>
+            </label>
+          )}
+
           {/* Valor */}
           <div hidden={activeType === 'credit_card'}>
             <label className="block text-xs font-medium text-stone-700 mb-1">
@@ -312,19 +335,28 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 type="number"
                 step="0.01"
                 min="0"
-                required={activeType !== 'credit_card'}
+                disabled={activeType === 'recurring' && !!editingAccount && (editingAccount.status !== 'pendente' || !!editingAccount.paymentInfo)}
+                required={activeType !== 'credit_card' && (activeType !== 'recurring' || (!editingAccount && recurrenceType === 'fixed'))}
                 value={value}
-                onChange={(e) => setValue(e.target.value)}
+                onChange={(e) => { setValue(e.target.value); setMonthlyValueEdited(true); }}
                 placeholder="0,00"
                 className="w-full pl-10 pr-3.5 py-2 text-sm border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand"
               />
             </div>
             {activeType === 'recurring' && (
               <p className="text-[11px] text-stone-500 mt-1">
-                * Nos meses seguintes, o valor começará automaticamente em R$ 0,00 até você preencher a conta daquele mês.
+                {recurrenceType === 'fixed' ? 'Os próximos meses repetem o valor fixo.' : 'Os próximos meses começam em R$ 0,00 até o preenchimento.'}
               </p>
             )}
           </div>
+
+          {activeType === 'recurring' && editingAccount && recurrenceType === 'fixed' && (
+            <label className="block text-sm">Valor fixo da recorrência (R$)
+              <input type="number" step="0.01" min="0" required value={fixedAmount}
+                className="block w-full rounded-lg border p-2"
+                onChange={e => setFixedAmount(e.target.value)} />
+            </label>
+          )}
 
           {/* Campos para Parcelada */}
           {activeType === 'installment' && (

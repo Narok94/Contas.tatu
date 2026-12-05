@@ -73,6 +73,8 @@ export function NeonFinanceProvider({ children }: { children: React.ReactNode })
         installmentsCount: extra?.installmentsCount ?? a.installmentInfo?.totalInstallments ?? 1,
         currentInstallment: extra?.currentInstallment ?? a.installmentInfo?.currentInstallment ?? 1,
         categoryId, creditCardId: extra?.creditCardId, operation: extra?.operation, reason: extra?.reason });
+      if (a.type === 'recurring') return command('recurring.edit', { id, name, categoryId,
+        value: extra?.keepMonthlyValue ? undefined : amount, recurrenceType: extra?.recurrenceType, fixedAmount: extra?.fixedAmount });
       return command(`${a.type}.edit`, { id, name, value: amount, categoryId });
     },
     deleteAccount: remove,

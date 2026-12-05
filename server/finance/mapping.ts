@@ -7,7 +7,7 @@ export const entryOriginMap = { entryType: 'entry_type', entryId: 'entry_id', ac
 export const mappings = {
   creditCards: ['credit_cards', { id: 'id', name: 'name', brand: 'brand', color: 'color', createdAt: 'created_at' }],
   simpleAccounts: ['simple_accounts', { id: 'id', name: 'name', value: 'amount', month: 'month', categoryId: 'category_id', status: 'status', notes: 'notes', createdAt: 'created_at' }],
-  recurringDefinitions: ['recurring_definitions', { id: 'id', name: 'name', categoryId: 'category_id', startMonth: 'start_month', isActive: 'is_active', notes: 'notes', createdAt: 'created_at' }],
+  recurringDefinitions: ['recurring_definitions', { id: 'id', name: 'name', categoryId: 'category_id', recurringValues: 'recurring_values', startMonth: 'start_month', isActive: 'is_active', notes: 'notes', createdAt: 'created_at' }],
   recurringMonthlyRecords: ['recurring_monthly_records', { id: 'id', definitionId: 'definition_id', month: 'month', value: 'amount', isValueSet: 'is_value_set', status: 'status', notes: 'notes' }],
   installmentPurchases: ['installment_purchases', { id: 'id', startMonth: 'start_month', notes: 'notes', createdAt: 'created_at' }],
   cardExpenses: ['card_expenses', { id: 'id', purchaseDate: 'purchase_date', cardId: 'card_id', description: 'description', amount: 'amount', month: 'month', categoryId: 'category_id', createdAt: 'created_at' }],
@@ -26,7 +26,7 @@ export function decode(row: SqlRow, map: Record<string, string>): SqlRow {
 }
 export function encode(row: SqlRow, map: Record<string, string>): SqlRow {
   return Object.fromEntries(Object.entries(map).map(([field, column]) => [column,
-    row[field] == null ? null : monthFields.has(field) ? `${row[field]}-01` : row[field]]));
+    field === 'recurringValues' ? JSON.stringify(row[field] ?? {}) : row[field] == null ? null : monthFields.has(field) ? `${row[field]}-01` : row[field]]));
 }
 export function encodeVersion(purchaseId: string, v: InstallmentVersion): SqlRow {
   return { purchase_id: purchaseId, ...encode(v, versionMap), occurred_at: v.recordedAt || null };

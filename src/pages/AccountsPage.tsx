@@ -252,7 +252,7 @@ export const AccountsPage: React.FC<{ onViewCard: (cardId: string) => void; hidd
               }`}
             >
               <Repeat className="w-3 h-3" />
-              Fixas ({typeCounts.recurring})
+              Recorrentes ({typeCounts.recurring})
             </button>
 
             <button

@@ -121,12 +121,12 @@ export function getPreviousPendingCardInvoices(
   return balance > 0 ? [{ month: addMonths(targetMonth, -1), amount: balance }] : [];
 }
 
-/**
- * Resolve o registro mensal de uma conta fixa para o mês alvo.
- * REGRA CRÍTICA:
- * Ao virar o mês, o valor começa em ZERO (R$ 0,00).
- * O valor do mês anterior NÃO é copiado automaticamente.
- */
+export function recurringValue(definition: RecurringAccountDefinition, month: string): number | null {
+  const rules = definition.recurringValues ?? {};
+  const effective = Object.keys(rules).filter(start => start <= month).sort().pop();
+  return effective ? rules[effective] : null;
+}
+
 export function resolveRecurringMonthlyRecord(
   definition: RecurringAccountDefinition,
   records: RecurringAccountMonthlyRecord[],
@@ -136,17 +136,17 @@ export function resolveRecurringMonthlyRecord(
     (r) => r.definitionId === definition.id && r.month === targetMonth
   );
 
-  if (existing) {
+  if (existing && (existing.isValueSet || existing.status !== 'pendente' || existing.value !== 0)) {
     return existing;
   }
 
-  // Valor começa em ZERO a cada novo mês
+  const fixed = recurringValue(definition, targetMonth);
   return {
-    id: `rec_rec_${definition.id}_${targetMonth}`,
+    id: existing?.id ?? `rec_rec_${definition.id}_${targetMonth}`,
     definitionId: definition.id,
     month: targetMonth,
-    value: 0,
-    isValueSet: false,
+    value: fixed ?? 0,
+    isValueSet: fixed !== null,
     status: 'pendente',
   };
 }
@@ -202,6 +202,7 @@ export function computeMonthlyAccounts(
       notes: def.notes,
       recurringInfo: {
         definitionId: def.id,
+        recurrenceType: recurringValue(def, targetMonth) === null ? 'variable' : 'fixed',
         isValueSet: monthlyRecord.isValueSet,
       },
     });

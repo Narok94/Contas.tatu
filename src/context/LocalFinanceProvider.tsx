@@ -1,3 +1,5 @@
+import type { RecurrenceType } from '../types/finance';
+import { editRecurring } from '../domain/recurringEdit';
 import { cardPurchaseMonth } from '../domain/cardBilling';
 import { FinanceContext } from './financeContextState';
 import { assertMonthOpen, assertFinancialMutation, closeMonth, reopenMonth, recordPayment } from '../domain/monthOperations';
@@ -126,6 +128,9 @@ export const LocalFinanceProvider: React.FC<{ children: React.ReactNode }> = ({ 
     newValue: number,
     newCategoryId?: string,
     extra?: {
+      recurrenceType?: RecurrenceType;
+      fixedAmount?: number;
+      keepMonthlyValue?: boolean;
       installmentsCount?: number;
       currentInstallment?: number;
       startMonth?: string;
@@ -149,39 +154,12 @@ export const LocalFinanceProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
       if (account.type === 'recurring') {
         const defId = account.recurringInfo?.definitionId || account.id;
-        // Atualiza a definição (nome e categoria padrão)
-        const updatedDefs = prev.recurringDefinitions.map((d) =>
-          d.id === defId ? { ...d, name: newName, categoryId: newCategoryId } : d
-        );
-
-        // Atualiza o registro mensal com o novo valor informado
-        const existingIdx = prev.recurringMonthlyRecords.findIndex(
-          (r) => r.definitionId === defId && r.month === currentMonth
-        );
-
-        let updatedRecords = [...prev.recurringMonthlyRecords];
-        if (existingIdx >= 0) {
-          updatedRecords[existingIdx] = {
-            ...updatedRecords[existingIdx],
-            value: newValue,
-            isValueSet: true,
-          };
-        } else {
-          updatedRecords.push({
-            id: `rec_rec_${defId}_${currentMonth}`,
-            definitionId: defId,
-            month: currentMonth,
-            value: newValue,
-            isValueSet: true,
-            status: account.status,
-          });
-        }
-
-        return {
-          ...prev,
-          recurringDefinitions: updatedDefs,
-          recurringMonthlyRecords: updatedRecords,
-        };
+        const next = structuredClone(prev);
+        const definition = next.recurringDefinitions.find(d => d.id === defId)!;
+        Object.assign(definition, { name: newName, categoryId: newCategoryId });
+        editRecurring(next, definition, currentMonth, extra?.keepMonthlyValue ? undefined : newValue,
+          extra?.recurrenceType, extra?.fixedAmount);
+        return next;
       }
 
       if (account.type === 'installment') {
@@ -307,11 +285,13 @@ export const LocalFinanceProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const createRecurringAccount = ({
     name,
     initialValue,
+    recurrenceType,
     categoryId,
     startMonth = currentMonth,
   }: {
     name: string;
     initialValue: number;
+    recurrenceType?: RecurrenceType;
     categoryId?: string;
     startMonth?: string;
   }) => {
@@ -319,6 +299,7 @@ export const LocalFinanceProvider: React.FC<{ children: React.ReactNode }> = ({ 
     const defId = `rec_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const newDef: RecurringAccountDefinition = {
       id: defId,
+      recurringValues: recurrenceType === 'fixed' ? { [startMonth]: initialValue } : {},
       name,
       categoryId,
       startMonth,
@@ -331,7 +312,7 @@ export const LocalFinanceProvider: React.FC<{ children: React.ReactNode }> = ({ 
       definitionId: defId,
       month: startMonth,
       value: initialValue,
-      isValueSet: initialValue > 0,
+      isValueSet: recurrenceType === 'fixed' || initialValue > 0,
       status: 'pendente',
     };
 

@@ -27,7 +27,7 @@ export function recentEntries(s: FinanceDataStore): MobileEntry[] {
 export function monthlyEntries(accounts: UnifiedMonthlyAccount[], month: string): MobileEntry[] {
   return accounts.map(a => ({ key: `${a.type}:${a.id}`, id: a.id, kind: a.type, name: a.name, amount: a.amount,
     month, categoryId: a.categoryId, createdAt: '', account: a, paid: a.status === 'pago',
-    reference: `${formatMonthEnd(month)}${a.installmentInfo ? ` · ${a.installmentInfo.currentInstallment}/${a.installmentInfo.totalInstallments}` : a.type === 'credit_card' ? ' · Fatura' : a.type === 'recurring' ? ' · Conta fixa' : ''}`,
+    reference: `${formatMonthEnd(month)}${a.installmentInfo ? ` · ${a.installmentInfo.currentInstallment}/${a.installmentInfo.totalInstallments}` : a.type === 'credit_card' ? ' · Fatura' : a.type === 'recurring' ? ' · Conta recorrente' : ''}`,
     badge: a.status === 'pago' ? 'Paga' : a.status === 'parcial' ? 'Parcial' : undefined }));
 }
 export function parseMobileMoney(value: string) {

@@ -10,7 +10,8 @@ const choices = ['Pendente', ...PAYMENT_METHODS, 'Outro cartão'] as const;
 export const purchaseInput = {
   descricao: z.string().trim().min(1).max(160),
   estabelecimento: z.string().trim().min(1).max(160),
-  valor_total: z.number().positive(),
+  valor_total: z.number().nonnegative(),
+  recorrencia: z.enum(['fixa', 'variável']).optional().describe('Para contas mensais. Fixa repete o valor. Variável inicia os próximos meses em zero. Omita para compra avulsa ou parcelada.'),
   pagamento: z.enum(choices).describe('Use Pendente se ainda não foi pago. Crédito é o cartão cadastrado.'),
   parcelas: z.number().int().min(1).max(120).optional().describe('Obrigatório para crédito. Use 1 para à vista.'),
   mes: z.string().regex(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/).optional()
@@ -29,6 +30,8 @@ function summary(preview: Preview, cardName?: string) {
     valor_total: preview.amount,
     pagamento: preview.otherCard ? 'Outro cartão' : preview.paymentMethod ?? 'Pendente',
     parcelas: preview.count,
+    ...(preview.recurrenceType ? { recorrencia: preview.recurrenceType === 'fixed' ? 'fixa' : 'variável',
+      valor_proximos_meses: preview.recurrenceType === 'fixed' ? preview.amount : 0 } : {}),
     mes: preview.month,
     destino: preview.otherCard ? 'Contas · parcelamento avulso' : preview.cardId ? 'Fatura do cartão' : 'Contas',
     ...(cardName ? { cartao: cardName } : {}),
@@ -50,6 +53,7 @@ export function createPurchaseTools(db: Transport) {
       const expense = {
         name: input.descricao, location: input.estabelecimento, amount: input.valor_total,
         month: input.mes ?? currentMonth(), count: input.parcelas ?? 1,
+        ...(input.recorrencia ? { recurrenceType: input.recorrencia === 'fixa' ? 'fixed' : 'variable' } : {}),
         ...(input.pagamento === 'Pendente' ? {} : { paymentMethod: otherCard ? 'Crédito' : input.pagamento }),
         ...(otherCard ? { otherCard: true } : {}),
       };

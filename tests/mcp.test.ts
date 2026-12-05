@@ -128,6 +128,18 @@ test('Contas Tatu MCP authorizes the owner and saves only reviewed purchases', a
   assert.equal(state.simpleAccounts.filter(account => account.name === base.descricao).length, 1);
   assert.equal(state.simpleAccounts.find(account => account.name === base.descricao)?.status, 'pago');
 
+  for (const [recorrencia, expected] of [['fixa', 300], ['variável', 0]] as const) {
+    const reviewed = (await call('revisar_compra', { ...base, descricao: recorrencia, pagamento: 'Pix', recorrencia })).structuredContent;
+    assert.equal(reviewed.compra.valor_proximos_meses, expected);
+    assert.equal((await confirm(reviewed.rascunho)).structuredContent.compra.recorrencia, recorrencia);
+    assert.equal((await confirm(reviewed.rascunho)).structuredContent.situacao, 'Já registrada');
+    const accounts = (await finance.read('2026-11')).accounts.filter(a => a.name === recorrencia);
+    assert.equal(accounts.length, 1);
+    assert.equal(accounts[0].amount, expected);
+    assert.equal(accounts[0].status, 'pendente');
+  }
+  assert.equal((await call('revisar_compra', { ...base, pagamento: 'Outro cartão', parcelas: 2, recorrencia: 'fixa' })).isError, true);
+
   const refreshGrant = { client_id, grant_type: 'refresh_token', refresh_token: tokens.refresh_token };
   const refresh = await postForm('/api/mcp-oauth/token', refreshGrant);
   assert.equal(refresh.status, 200);

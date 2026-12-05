@@ -27,15 +27,20 @@ function checkedPreview(value: unknown): Preview {
 }
 function guidedPreview(value: unknown, allowOtherCard = false): Preview {
   const p = object(value);
-  keys(p, ['name','location','amount','month','count','paymentMethod', ...(allowOtherCard ? ['otherCard'] : [])]);
+  keys(p, ['name','location','amount','month','count','paymentMethod', ...(allowOtherCard ? ['otherCard', 'recurrenceType'] : [])]);
   const paymentMethod = PAYMENT_METHODS.find(method => method === p.paymentMethod);
   const otherCard = allowOtherCard && p.otherCard === true;
   const amount = money(p.amount), count = integer(p.count, 1, 120);
-  if ((p.paymentMethod !== undefined && !paymentMethod) || amount <= 0 ||
+  const recurrenceType = p.recurrenceType;
+  if (recurrenceType !== undefined && (recurrenceType !== 'fixed' && recurrenceType !== 'variable' ||
+      count !== 1 || paymentMethod === 'Crédito')) {
+    throw new FoundationError(400, 'A recorrência mensal se aplica a contas sem parcelamento ou fatura de cartão.');
+  }
+  if ((p.paymentMethod !== undefined && !paymentMethod) || (amount <= 0 && (recurrenceType !== 'variable' || paymentMethod)) ||
       (p.otherCard !== undefined && (!otherCard || paymentMethod !== 'Crédito' || count < 2)) || (count > 1 && paymentMethod !== 'Crédito')) {
     throw new FoundationError(400, 'Lançamento inválido. Confira os dados antes de adicionar.');
   }
-  return { guided: true, name: text(p.name)!, location: text(p.location)!, amount, month: month(p.month), count, paid: !!paymentMethod, paymentMethod, ...(otherCard ? { otherCard: true as const } : {}) };
+  return { guided: true, ...(recurrenceType === 'fixed' || recurrenceType === 'variable' ? { recurrenceType } : {}), name: text(p.name)!, location: text(p.location)!, amount, month: month(p.month), count, paid: !!paymentMethod, paymentMethod, ...(otherCard ? { otherCard: true as const } : {}) };
 }
 function resolveBilling(preview: Preview, store: FinanceDataStore) {
   if ((!preview.otherCard && preview.paymentMethod === 'Crédito') ||

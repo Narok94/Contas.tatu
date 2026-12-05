@@ -60,14 +60,14 @@ export function createMcpHandler(db = neonTransport) {
       });
       server.registerTool('revisar_compra', {
         title: 'Revisar compra no Contas Tatu',
-        description: 'Prepara um rascunho temporário sem registrar despesa. Crédito usa o cartão cadastrado. Outro cartão vira parcelamento avulso. Leia o resumo para o usuário e peça confirmação.',
+        description: 'Prepara a revisão de compras e contas recorrentes fixas ou variáveis. Crédito usa o cartão cadastrado. Outro cartão vira parcelamento avulso. Leia o resumo para o usuário e peça confirmação.',
         inputSchema: purchaseInput,
         annotations: { ...hints, readOnlyHint: true },
         _meta: { securitySchemes },
       }, input => run(() => purchases.preview(identity, input)));
       server.registerTool('cadastrar_compra', {
         title: 'Cadastrar compra no Contas Tatu',
-        description: 'Registra exatamente a compra do rascunho já revisado. Chame somente após o usuário confirmar explicitamente o resumo.',
+        description: 'Registra a compra ou recorrência com o valor e o tipo do rascunho revisado. Chame somente após o usuário confirmar explicitamente o resumo.',
         inputSchema: { rascunho: z.uuid(), confirmado: z.literal(true) },
         annotations: { ...hints, readOnlyHint: false },
         _meta: { securitySchemes },

@@ -57,6 +57,22 @@ test('SQL: recurring monthly independence, virtual zero, payments and archival',
   assert.equal((await f.view('2026-10')).accounts.length, 0);
 });
 
+test('SQL: recurrence changes preserve manual months, payments and earlier rules', async t => {
+  const f = await fixture(t);
+  const start = await f.run('recurring.create', '2026-10', { name: 'Spotify', initialValue: 31.90, recurrenceType: 'fixed' });
+  const { id, name } = start.state.recurringDefinitions[0];
+  await f.run('recurring.edit', '2027-02', { id, name, value: 20 });
+  await f.run('payment', '2027-03', { id, type: 'recurring', status: 'pago' });
+  await f.run('recurring.edit', '2026-12', { id, name, recurrenceType: 'variable' });
+  await f.run('recurring.edit', '2027-01', { id, name, recurrenceType: 'fixed', fixedAmount: 35 });
+  for (const [month, amount] of Object.entries({ '2026-11': 31.9, '2026-12': 0, '2027-01': 35, '2027-02': 20, '2027-03': 31.9, '2027-04': 35 })) {
+    const { accounts } = await f.view(month);
+    assert.equal(accounts.length, 1);
+    assert.equal(accounts[0].amount, amount);
+    assert.equal(accounts[0].status, month === '2027-03' ? 'pago' : 'pendente');
+  }
+});
+
 test('SQL: consecutive partial invoices carry only 100 then 500; full payment clears all', async t => {
   const f = await fixture(t);
   const card = (await f.run('card.create', '2026-08', { name: 'Cartão' })).state.creditCards[0].id;

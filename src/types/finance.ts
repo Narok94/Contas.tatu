@@ -51,9 +51,13 @@ export interface SimpleAccount {
 /**
  * Definição da conta fixa/recorrente.
  * Aparece automaticamente em todos os meses subsequentes,
- * porém com valor R$ 0,00 inicial em cada novo mês.
+ * O valor mensal segue a regra vigente até haver um lançamento manual.
  */
+export type RecurrenceType = 'fixed' | 'variable';
+
 export interface RecurringAccountDefinition {
+  // Regra por mês de vigência. null ou ausência de regra indica valor variável.
+  recurringValues?: Record<string, number | null>;
   id: string;
   name: string;
   categoryId?: string;
@@ -220,6 +224,7 @@ export interface UnifiedMonthlyAccount {
   notes?: string;
   // Metadados específicos de cada tipo
   recurringInfo?: {
+    recurrenceType?: RecurrenceType;
     definitionId: string;
     isValueSet: boolean;
   };

@@ -1,3 +1,4 @@
+import type { RecurrenceType } from '../types/finance';
 import { createContext, useContext } from 'react';
 import type { FinanceDataStore } from '../domain/financeRules';
 import type { Category, CreditCard, MonthFinancialSummary, UnifiedMonthlyAccount } from '../types/finance';
@@ -34,6 +35,9 @@ export interface FinanceContextType {
     newValue: number,
     newCategoryId?: string,
     extra?: {
+      recurrenceType?: RecurrenceType;
+      fixedAmount?: number;
+      keepMonthlyValue?: boolean;
       installmentsCount?: number;
       currentInstallment?: number;
       startMonth?: string;
@@ -54,6 +58,7 @@ export interface FinanceContextType {
   createRecurringAccount: (data: {
     name: string;
     initialValue: number;
+    recurrenceType?: RecurrenceType;
     categoryId?: string;
     startMonth?: string;
   }) => void | boolean | Promise<boolean>;

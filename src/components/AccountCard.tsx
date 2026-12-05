@@ -31,7 +31,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
       return (
         <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 bg-blue-50/90 px-1.5 py-0.5 rounded-md border border-blue-200/70">
           <Repeat className="w-2.5 h-2.5" />
-          Fixa
+          {account.recurringInfo?.recurrenceType === 'fixed' ? 'Valor fixo' : 'Valor variável'}
         </span>
       );
     }
@@ -176,7 +176,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
 
         {isRecurring && !isZeroValueRecurring && (
           <div className="mt-1 text-[11px] text-stone-400">
-            Conta fixa mensal recorrente
+            Recorrência mensal
           </div>
         )}
       </div>

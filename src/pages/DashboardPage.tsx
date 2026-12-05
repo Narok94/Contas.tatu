@@ -30,7 +30,7 @@ export const DashboardPage: React.FC = () => {
               {pendingAccounts.slice(0, 5).map(account => (
                 <div className="desk-account-row" key={account.id}>
                   <span className="desk-account-icon category-chip" style={{ '--category-color': categoryDisplayColor(account.category?.color || 'var(--color-brand)') } as React.CSSProperties}>{getCategoryOrTypeIcon(account.category?.name || account.name, account.type, 'w-3.5 h-3.5')}</span>
-                  <div className="desk-account-name"><h4>{account.name}</h4><p>{account.category?.name || 'Geral'} · {account.type === 'credit_card' ? 'Fatura de cartão' : account.type === 'recurring' ? 'Fixa' : account.type === 'installment' ? `Parcela ${account.installmentInfo?.currentInstallment}/${account.installmentInfo?.totalInstallments}` : 'Simples'}</p></div>
+                  <div className="desk-account-name"><h4>{account.name}</h4><p>{account.category?.name || 'Geral'} · {account.type === 'credit_card' ? 'Fatura de cartão' : account.type === 'recurring' ? 'Recorrente' : account.type === 'installment' ? `Parcela ${account.installmentInfo?.currentInstallment}/${account.installmentInfo?.totalInstallments}` : 'Simples'}</p></div>
                   <strong>{formatBRL(account.cardInfo?.totalOpenAmount ?? account.amount)}</strong>
                   <div className="payment-actions"><button type="button" className="desk-pay" aria-label={`Marcar ${account.name} como pago`} onClick={() => toggleAccountStatus(account)}>Pagar</button><PaymentOptions account={account} /></div>
                 </div>
