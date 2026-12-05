@@ -1,9 +1,29 @@
 import { FinanceDataStore, computeMonthlyAccounts, computeFinancialSummary } from './financeRules.js';
-import { AccountType, PaymentStatus } from '../types/finance.js';
+import { AccountType, PaymentStatus, UnifiedMonthlyAccount } from '../types/finance.js';
 import { getInstallmentStatusForMonth } from './installmentTimeline.js';
 
 // Commands can target a month different from the one currently displayed.
 export function assertFinancialMutation(previous: FinanceDataStore, next: FinanceDataStore) {
+  const invoicesByMonth = new Map<string, UnifiedMonthlyAccount[]>();
+  function invoice(month: string, id: string) {
+    if (!invoicesByMonth.has(month)) invoicesByMonth.set(month, computeMonthlyAccounts(month, next));
+    return invoicesByMonth.get(month)!.find(account => account.type === 'credit_card' && account.id === id);
+  }
+  for (const row of previous.cardMonthlyInvoices) {
+    if (!(row.paidAmount || row.status === 'pago')) continue;
+    const updated = next.cardMonthlyInvoices.find(item => item.id === row.id);
+    if (!updated) throw new Error('Fatura com pagamento registrado.');
+    // Explicit payment commands may replace the accumulated amount.
+    if (updated.paidAmount !== row.paidAmount || updated.status !== row.status) continue;
+    const current = invoice(row.month, row.cardId);
+    const inferred = row.paidAmount == null && row.status === 'pago'
+      ? computeMonthlyAccounts(row.month, previous).find(a => a.type === 'credit_card' && a.id === row.cardId)?.cardInfo?.currentMonthAmount
+      : undefined;
+    if (!current || Math.max(inferred ?? 0, current.cardInfo?.paidAmount ?? 0) > current.amount ||
+        (inferred !== undefined && inferred !== current.cardInfo?.currentMonthAmount)) {
+      throw new Error('A alteração afetaria o valor já pago na fatura.');
+    }
+  }
   for (const p of previous.installmentPurchases) {
     const updated = next.installmentPurchases.find(item => item.id === p.id);
     if (p.versions?.length && !updated) {

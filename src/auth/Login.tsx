@@ -1,7 +1,7 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { Eye, EyeOff, LockKeyhole, UserRound, ArrowRight } from 'lucide-react';
-import logo from '../assets/tatu/contastatu.png';
-import tatu from '../assets/tatu/tatu-login.png';
+import logo from '../assets/tatu/contastatu.webp';
+import tatu from '../assets/tatu/tatu-login.webp';
 import './login.css';
 export function Login({onLogin,error}: {onLogin:(login:string,password:string,remember:boolean)=>Promise<boolean>;error:string}) {
   const [login,setLogin]=useState(''); const [password,setPassword]=useState('');

@@ -1,6 +1,6 @@
+import { applyMigrations } from '../database/migrations.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { createFoundation } from '../server/foundation.js';
 import { createRepository, type Transport } from '../server/finance/repository.js';
@@ -21,7 +21,7 @@ test('client initial loading, empty API state, no local storage access or demo i
   const pending = session.load(); assert.equal(session.snapshot.loading, true); assert.equal(session.snapshot.ready, false);
   resolve(response(view())); await pending;
   assert.equal(session.snapshot.loading, false); assert.equal(session.snapshot.ready, true);
-  assert.deepEqual(session.snapshot.view?.state, empty); assert.deepEqual(requests, ['/api/finance?month=2026-09']);
+  assert.deepEqual(session.snapshot.view?.state, empty); assert.deepEqual(requests, ['/api/finance?month=2026-09&view=state']);
 });
 
 test('client last month selection wins an out-of-order response', async () => {
@@ -81,9 +81,7 @@ test('confirmed write with failed refresh does not invite resubmission and block
 
 test('client/API projection with isolated SQL: CRUD, recurring, cards, partial chain, installments, closure, history and categories', async t => {
   const pg = new PGlite(); t.after(() => pg.close());
-  await pg.exec(readFileSync(new URL('../database/migrations/001_finance_v2.sql', import.meta.url), 'utf8'));
-  await pg.exec(readFileSync(new URL('../database/migrations/004_mobile_payments.sql', import.meta.url), 'utf8'));
-  await pg.exec(readFileSync(new URL('../database/migrations/005_entry_origins.sql', import.meta.url), 'utf8'));
+  await applyMigrations(pg);
   const transport: Transport = { batch: (queries, ro) => pg.transaction(async tx => {
     if (ro) await tx.exec('SET TRANSACTION READ ONLY'); const results = [];
     for (const query of queries) results.push((await tx.query(query.text, query.values)).rows); return results;

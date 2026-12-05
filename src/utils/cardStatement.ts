@@ -1,6 +1,5 @@
 import type { FinanceDataStore } from '../domain/financeRules';
 import type { CardInternalItem, UnifiedMonthlyAccount } from '../types/finance';
-import { purchases } from '../data/october2026CardPurchases';
 import { entryMetadata, compareCreatedAt } from './entryOrigins';
 
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase('pt-BR');
@@ -18,19 +17,7 @@ function confirmedPurchaseDate(item: CardInternalItem, cardId: string, store: Fi
   }
 
   const source = store.cardExpenses.find(expense => expense.id === item.sourceId && expense.cardId === cardId);
-  if (!source || source.month !== '2026-10') return undefined;
-  // Simple expenses have no notes/date field. Recover only a date from the
-  // owner's confirmed import list, corroborated by the exact imported record.
-  // An arbitrary record's creation timestamp is never used as its purchase date.
-  const confirmed = purchases.filter(purchase => !purchase.total && purchase.day
-    && normalize(purchase.name) === normalize(source.description)
-    && purchase.cents === Math.round(source.amount * 100));
-  if (confirmed.length !== 1) return undefined;
-  const date = `2026-10-${String(confirmed[0].day).padStart(2, '0')}`;
-  const candidates = store.cardExpenses.filter(expense => expense.cardId === cardId && expense.month === source.month
-    && normalize(expense.description) === normalize(source.description) && expense.amount === source.amount
-    && new Date(expense.createdAt).getTime() === Date.parse(`${date}T12:00:00-03:00`));
-  return candidates.length === 1 && candidates[0].id === source.id ? date : undefined;
+  return validDate(source?.purchaseDate);
 }
 
 export function cardStatementRows(account: UnifiedMonthlyAccount, store: FinanceDataStore) {

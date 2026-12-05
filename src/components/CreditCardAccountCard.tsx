@@ -49,7 +49,7 @@ export const CreditCardAccountCard: React.FC<CreditCardAccountCardProps> = ({
       id={`credit-card-${account.id}`}
       className={`account-tile group relative rounded-2xl border transition-all duration-200 self-start h-fit shadow-xs hover:shadow-sm ${
         isPaid
-          ? 'bg-success-soft border-line border-l-2 border-l-emerald-500'
+          ? 'account-paid'
           : hasPreviousPending
           ? 'bg-white border-amber-300 border-l-4 border-l-amber-500'
           : 'bg-white border-line border-l-4 border-l-amber-500 hover:border-line-strong'

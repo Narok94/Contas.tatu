@@ -74,3 +74,6 @@
 .card-purchases-heading { flex-wrap: wrap; gap: 6px; }
 .accounts-filter-group label { font-size: 11px; font-weight: 650; color: var(--color-stone-600); }
 .accounts-filter-group select { max-width: 220px; padding: 5px 8px; border: 1px solid var(--color-line); border-radius: 8px; font-size: 12px; background: var(--color-surface-soft); }
+
+.accounts-grid .account-tile.account-paid { background-color: #f3f5ff; border: 1px solid #929cc8; border-inline-start: 4px solid #56659c; }
+.account-paid .entry-details-title > summary { text-decoration: line-through; text-decoration-color: #9096ab; text-decoration-thickness: 1px; }

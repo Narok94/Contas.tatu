@@ -1,3 +1,4 @@
+import { DialogOverlay } from './DialogOverlay';
 import { InstallmentLifecycle } from './InstallmentLifecycle';
 import { GuidedExpenseFlow } from '../mobile/GuidedExpenseFlow';
 import '../mobile/mobile.css';
@@ -183,20 +184,18 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   };
 
   return (
-    <div
+    <DialogOverlay titleId="account-modal-title" onClose={() => { if (!busy && !savingPurchase) onClose(); }}
       id="account-modal-overlay"
       className="fixed inset-0 z-50 flex items-center justify-center bg-brand/40 backdrop-blur-xs p-4"
     >
       <div
         id="account-modal-box"
-        role="dialog"
-        aria-modal="true"
         className="tatu-dialog bg-white border border-line rounded-3xl shadow-xl max-w-lg w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] flex flex-col"
       >
         {/* Modal Header */}
         <div className="px-6 py-4 border-b border-stone-200 flex items-center justify-between">
           <div>
-            <h2 className="text-base font-semibold text-stone-900 tracking-tight">
+            <h2 id="account-modal-title" className="text-base font-semibold text-stone-900 tracking-tight">
               {editingAccount ? 'Editar Conta' : 'Nova Conta'}
             </h2>
             <p className="text-xs text-stone-500 mt-0.5">
@@ -207,7 +206,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
           </div>
           <button
             type="button"
-            disabled={savingPurchase || busy} onClick={onClose}
+            aria-label="Fechar" disabled={savingPurchase || busy} onClick={onClose}
             className="text-stone-400 hover:text-stone-600 p-1 rounded-md transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -450,6 +449,6 @@ export const AccountModal: React.FC<AccountModalProps> = ({
           </div>
         </form>}
       </div>
-    </div>
+    </DialogOverlay>
   );
 };

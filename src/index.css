@@ -196,3 +196,5 @@
   .dashboard-panels > div { padding-block: 12px; }
   .category-list { gap: 7px; }
 }
+
+dialog[aria-labelledby][open] { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; }

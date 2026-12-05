@@ -1,5 +1,8 @@
-import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { backupJournal } from '../server/backup/journal.js';
+import { applyMigrations } from '../database/migrations.js';
+import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { createFoundation } from '../server/foundation.js';
@@ -8,9 +11,7 @@ import { createFinanceService } from '../server/finance/service.js';
 
 async function fixture(t: TestContext) {
   const pg = new PGlite(); t.after(() => pg.close());
-  await pg.exec(readFileSync(new URL('../database/migrations/001_finance_v2.sql', import.meta.url), 'utf8'));
-  await pg.exec(readFileSync(new URL('../database/migrations/004_mobile_payments.sql', import.meta.url), 'utf8'));
-  await pg.exec(readFileSync(new URL('../database/migrations/005_entry_origins.sql', import.meta.url), 'utf8'));
+  await applyMigrations(pg);
   const transport: Transport = { async batch(queries, readOnly) {
     return pg.transaction(async tx => {
       if (readOnly) await tx.exec('SET TRANSACTION READ ONLY');
@@ -199,4 +200,45 @@ test('SQL: paid card routes new purchases and installments to next year without 
   assert.equal((await f.repository.load()).store.cardExpenses[0].month, '2026-12');
   result = await f.run('installment.create', '2026-12', { description: 'Carnê', totalAmount: 60, installmentsCount: 2 });
   assert.equal(result.state.installmentPurchases[1].startMonth, '2026-12');
+});
+
+test('backup reservation is exclusive and a fresh database recovers the recorded financial state',async t=>{
+  const f=await fixture(t);
+  await f.run('simple.create','2026-09',{name:'Teste de recuperação',value:100,paid:true});
+  await f.run('simple.create','2027-01',{name:'Futura',value:200});
+  const journal=backupJournal(f.transport);
+  const actor=(await f.pg.query<{id:string}>('SELECT id FROM finance_v2.app_users')).rows[0].id;
+  const attempts=await Promise.allSettled([journal.reserve(actor,'ponto-teste'),journal.reserve(actor,'ponto-teste')]);
+  assert.equal(attempts.filter(r=>r.status==='fulfilled').length,1);
+  const id=attempts.find(r=>r.status==='fulfilled')!.value;
+  await journal.record(id,'snapshot-test',[{id:'operation',status:'running'}]);
+  await assert.rejects(journal.reserve(actor,'ponto-teste'),{status:409});
+  await journal.reconcile(async op=>({id:op,status:'finished'}));
+  const request=(await f.pg.query('SELECT actor_id,result FROM finance_v2.backup_requests')).rows[0];
+  assert.deepEqual(request,{actor_id:actor,result:'finished'});
+  const copy=new PGlite({loadDataDir:await f.pg.dumpDataDir()});t.after(()=>copy.close());
+  for(const table of ['simple_accounts','households','backup_requests']) {
+    const sql='SELECT * FROM finance_v2.'+table+' ORDER BY id';
+    assert.deepEqual((await copy.query(sql)).rows,(await f.pg.query(sql)).rows);
+  }
+});
+
+test('confirmed date backfill is keyed to one existing ID and survives edits and replay',async t=>{
+  const f=await fixture(t), month='2026-10';
+  const card=(await f.run('card.create',month,{name:'Cartão'})).state.creditCards[0];
+  const data={cardId:card.id,description:'Item fictício',amount:12.34};
+  const row=(await f.run('expense.create',month,data)).state.cardExpenses[0];
+  await f.pg.query("UPDATE finance_v2.card_expenses SET created_at='2026-10-17T15:00:00Z' WHERE id=$1",[row.id]);
+  // Exercise the actual SQL using one synthetic import signature.
+  const signature=createHash('sha256').update('Item fictício|1234|2026-10-17').digest('hex');
+  const migration=readFileSync('database/migrations/007_purchase_dates.sql','utf8').replace(/[0-9a-f]{64}/,signature);
+  const before=await f.repository.load();
+  await f.pg.exec(migration);
+  const after=await f.repository.load();
+  assert.deepEqual(after.store.cardExpenses,[{...before.store.cardExpenses[0],purchaseDate:'2026-10-17'}]);
+  assert.equal(BigInt(after.revision),BigInt(before.revision)+1n);
+  await f.pg.exec(migration);
+  assert.deepEqual(await f.repository.load(),after);
+  await f.run('expense.edit',month,{...data,id:row.id,description:'Editado'});
+  assert.equal((await f.service.state(month)).state.cardExpenses[0].purchaseDate,'2026-10-17');
 });

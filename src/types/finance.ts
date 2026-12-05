@@ -105,6 +105,7 @@ export interface CreditCardMonthlyInvoice {
  * Compra avulsa feita dentro do cartão de crédito em um mês específico
  */
 export interface CardSimpleExpense {
+  purchaseDate?: string;
   id: string;
   cardId: string;
   description: string;

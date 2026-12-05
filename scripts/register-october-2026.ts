@@ -10,10 +10,10 @@ import type { InstallmentPurchase } from '../src/types/finance.js';
 import { computeMonthlyAccounts } from '../src/domain/financeRules.js';
 
 const month='2026-10';
-import { purchases } from '../src/data/october2026CardPurchases.js';
-export { purchases };
+import { readFileSync } from 'node:fs';
+type Purchase = {name:string;cents:number;current?:number;total?:number;day?:number};
 const normalize=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
-export async function planOctober(before:Loaded) {
+export async function planOctober(before:Loaded, purchases: Purchase[]) {
   let next:FinanceDataStore=structuredClone(before.store);
   assertMonthOpen(next,month);
   const counts={simple:0,installments:0,recurring:0,cards:0,skipped:0};
@@ -49,7 +49,7 @@ export async function planOctober(before:Loaded) {
       assert.ok(matches.length<=1,'Duplicate expense candidates');
       if(matches.length) {assert.equal(matches[0].cardId,card.id);assert.equal(new Date(matches[0].createdAt).toISOString().slice(0,10),date);counts.skipped++;continue;}
       await command('expense.create',{cardId:card.id,description:item.name,amount:item.cents/100,categoryId:cardCategory});
-      next.cardExpenses.at(-1)!.createdAt=stamp;counts.simple++;
+      Object.assign(next.cardExpenses.at(-1)!, {createdAt:stamp, purchaseDate:date});counts.simple++;
     }
   }
   for(const name of ['Água','Luz','Internet']) {
@@ -78,8 +78,11 @@ export async function planOctober(before:Loaded) {
 }
 
 async function main() {
+  const input = process.env.CONTAS_TATU_PRIVATE_IMPORT;
+  assert.ok(input, 'Informe o arquivo JSON privado da importação.');
+  const purchases: Purchase[] = JSON.parse(readFileSync(input,'utf8'));
   const repo=createRepository();const before=await repo.load();
-  const {next,counts}=await planOctober(before);
+  const {next,counts}=await planOctober(before,purchases);
   console.log(JSON.stringify({mode:process.argv.includes('--apply')?'apply':'dry-run',counts,octoberCents:purchases.reduce((s,p)=>s+p.cents,0)}));
   if(!process.argv.includes('--apply'))return;
   // Reject any SQL that could modify an existing financial row, even sort_order.
@@ -92,8 +95,8 @@ async function main() {
   for(const [table,rows] of Object.entries(before.tables)) for(const row of rows) {
     assert.ok(after.tables[table].some(r=>JSON.stringify(r)===JSON.stringify(row)),`Existing raw row changed in ${table}`);
   }
-  const repeated=await planOctober(after);
-  assert.deepEqual(repeated.next,after.store);assert.equal(repeated.counts.skipped,38);
+  const repeated=await planOctober(after,purchases);
+  assert.deepEqual(repeated.next,after.store);assert.equal(repeated.counts.skipped,purchases.length);
   console.log(JSON.stringify({verified:true,counts,revision:after.revision,repeatCreates:repeated.counts.simple+repeated.counts.installments+repeated.counts.recurring+repeated.counts.cards}));
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(()=>{console.error('October registration failed; inspect validation without exposing credentials.');process.exitCode=1;});

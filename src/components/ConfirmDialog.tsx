@@ -1,3 +1,4 @@
+import { DialogOverlay } from './DialogOverlay';
 import React from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 
@@ -27,14 +28,12 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div
+    <DialogOverlay titleId="confirm-modal-title" onClose={onCancel}
       id="confirm-modal-overlay"
       className="fixed inset-0 z-50 flex items-center justify-center bg-brand/40 backdrop-blur-xs p-4"
     >
       <div
         id="confirm-modal-box"
-        role="dialog"
-        aria-modal="true"
         className="tatu-dialog bg-white border border-line rounded-3xl shadow-xl max-w-md w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150"
       >
         <div className="p-6">
@@ -50,7 +49,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-base font-semibold text-stone-900 tracking-tight">
+                <h3 id="confirm-modal-title" className="text-base font-semibold text-stone-900 tracking-tight">
                   {title}
                 </h3>
                 <p className="text-sm text-stone-600 mt-1 leading-relaxed">
@@ -65,7 +64,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             </div>
             <button
               type="button"
-              onClick={onCancel}
+              aria-label="Fechar" onClick={onCancel}
               className="text-stone-400 hover:text-stone-600 p-1 rounded-md transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -96,6 +95,6 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </DialogOverlay>
   );
 };

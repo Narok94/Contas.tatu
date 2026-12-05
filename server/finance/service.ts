@@ -15,6 +15,11 @@ import { invalid, keys, money, month, object, text, uuid } from './validation.js
 
 export function createFinanceService(repository = createRepository()) {
   return {
+    async state(value: unknown) {
+      const m = month(value);
+      const {revision, store} = await repository.load();
+      return {month:m, revision, state:store};
+    },
     async read(value: unknown) {
       const m = month(value); const loaded = await repository.load(); const { store } = loaded;
       const accounts = computeMonthlyAccounts(m, store);

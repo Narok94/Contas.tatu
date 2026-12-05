@@ -1,6 +1,6 @@
+import { applyMigrations } from '../database/migrations.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { createAuthService, digest } from '../server/auth/service';
@@ -13,8 +13,7 @@ import { financeHandler } from '../server/finance/api';
 
 test('closed authentication, password hashes, sessions, access and household isolation', async t => {
   const pg=new PGlite(); t.after(()=>pg.close());
-  await pg.exec(readFileSync('database/migrations/001_finance_v2.sql','utf8'));
-  await pg.exec(readFileSync('database/migrations/002_closed_auth.sql','utf8'));
+  await applyMigrations(pg);
   const db:Transport={batch:(qs,ro)=>pg.transaction(async tx=>{
     if(ro)await tx.exec('SET TRANSACTION READ ONLY');const result=[];
     for(const s of qs)result.push((await tx.query(s.text,s.values)).rows);return result as any;
@@ -46,6 +45,11 @@ test('closed authentication, password hashes, sessions, access and household iso
     for(const v of [{login:'Henrique',password:'wrong',remember:true},{login:'unknown',password,remember:true},{login:'Jessica',password,remember:true,householdId:'other'}]) {
       await assert.rejects(auth.login(v,'invalid'),{status:401,message:'Usuário ou senha incorretos.'});
     }
+  });
+  await t.test('success clears account failures and preserves the IP window',async()=>{
+    await auth.login({login:'Henrique',password,remember:true},'invalid');
+    const [rows]=await db.batch([q('SELECT key_hash,attempts FROM finance_v2.auth_login_limits WHERE key_hash IN ($1,$2)',[digest('login:henrique'),digest('ip:invalid')])],true);
+    assert.deepEqual(rows.map(row=>[row.key_hash,Number(row.attempts)]),[[digest('ip:invalid'),3]]);
   });
   await t.test('renewal preserves absolute lifetime and cannot resurrect a logged-out session',async()=>{
     await db.batch([q("UPDATE finance_v2.auth_sessions SET renewed_at=CURRENT_TIMESTAMP-INTERVAL '2 days' WHERE token_hash=$1",[digest(token)])],false);

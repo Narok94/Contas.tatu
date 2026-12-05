@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import dbHealth from '../api/db-health.js';
+import { healthHandler } from '../api/db-health.js';
 import { getNeonClient } from '../server/neon.js';
 
 test('database health endpoint uses read-only metadata and sanitized responses', async (t) => {
@@ -13,7 +13,9 @@ test('database health endpoint uses read-only metadata and sanitized responses',
   t.mock.method(globalThis, 'fetch', () => { throw new Error('Real network forbidden'); });
   process.env.CONTAS_TATU_DATABASE_URL = 'postgresql://test:synthetic@health.invalid/test';
   const client = getNeonClient();
-  const good = { database: 'neondb', schema_exists: true, tables: 25 };
+  let role: string | undefined = 'owner';
+  const dbHealth = healthHandler(async () => role ? {id:'fake',name:'Teste',householdId:'fake',role} : undefined);
+  const good = {ready:true};
   let row = good;
   let failure = false;
   let calls = 0;
@@ -34,10 +36,13 @@ test('database health endpoint uses read-only metadata and sanitized responses',
     await dbHealth({ method } as IncomingMessage, response as unknown as ServerResponse);
     return { status: response.statusCode, headers, body };
   }
+  role=undefined; assert.equal((await invoke('GET')).status,401);
+  role='editor'; assert.equal((await invoke('GET')).status,403);
+  role='owner'; assert.equal(calls,0);
   await t.test('GET returns only the expected public metadata', async () => {
     const r = await invoke('GET');
     assert.equal(r.status, 200);
-    assert.deepEqual(JSON.parse(r.body!), { status: 'ok', database: 'neondb', schema: 'finance_v2', tables: 25 });
+    assert.deepEqual(JSON.parse(r.body!), { status: 'ok', schema: 'finance_v2' });
     assert.equal(r.headers['Cache-Control'], 'no-store');
   });
   await t.test('HEAD verifies the database with no body', async () => {
@@ -68,7 +73,7 @@ test('database health endpoint uses read-only metadata and sanitized responses',
     failure = false;
   });
   await t.test('unexpected schema, count or database fails closed', async () => {
-    for (const invalid of [{ ...good, schema_exists: false }, { ...good, tables: 17 }, { ...good, database: 'unexpected' }]) {
+    for (const invalid of [{ready:false}]) {
       row = invalid;
       const r = await invoke('GET');
       assert.equal(r.status, 500);

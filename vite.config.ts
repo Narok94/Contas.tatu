@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {defineConfig, normalizePath} from 'vite';
 
 const projectRoot = fileURLToPath(new URL('.', import.meta.url));
-const serverDirectories = ['api', 'server', 'scripts'].map((directory) =>
+const serverDirectories = ['api', 'server', 'scripts', 'database'].map((directory) =>
   normalizePath(path.resolve(projectRoot, directory)) + '/',
 );
 
@@ -31,8 +31,9 @@ export default defineConfig(() => {
       },
     },
     server: {
+      host: '127.0.0.1',
       fs: {
-        deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/server/**', '**/api/**', '**/scripts/**'],
+        deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/server/**', '**/api/**', '**/scripts/**', '**/database/**'],
       },
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modifyâfile watching is disabled to prevent flickering during agent edits.

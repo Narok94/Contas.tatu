@@ -1,20 +1,19 @@
+import { applyMigrations } from '../database/migrations.js';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { createFoundation } from '../server/foundation.js';
 import { createRepository, type Transport } from '../server/finance/repository.js';
 import { createFinanceService } from '../server/finance/service.js';
 import { getInstallmentStatusForMonth } from '../src/domain/installmentTimeline.js';
-import { planOctober, purchases } from '../scripts/register-october-2026.js';
+import { planOctober } from '../scripts/register-october-2026.js';
 import { computeOperationalMonthlyAccounts } from '../src/domain/financeRules.js';
 import { cardStatementRows, formatPurchaseDate } from '../src/utils/cardStatement.js';
 
+const purchases = [{name:'Compra A', cents:1000, day:15}, {name:'Compra B', cents:2000, current:1,total:2}];
 test('October import preserves old SQL rows, dates, current installments and is idempotent; variable recurring stays editable',async t=>{
   const pg=new PGlite();t.after(()=>pg.close());
-  await pg.exec(readFileSync('database/migrations/001_finance_v2.sql','utf8'));
-  await pg.exec(readFileSync('database/migrations/004_mobile_payments.sql','utf8'));
-  await pg.exec(readFileSync('database/migrations/005_entry_origins.sql','utf8'));
+  await applyMigrations(pg);
   const db:Transport={batch:(qs,ro)=>pg.transaction(async tx=>{
     if(ro)await tx.exec('SET TRANSACTION READ ONLY');
     const rows=[];for(const q of qs)rows.push((await tx.query(q.text,q.values)).rows);return rows as any;
@@ -22,22 +21,16 @@ test('October import preserves old SQL rows, dates, current installments and is 
   await createFoundation({transaction:(qs,ro=false)=>db.batch(qs,ro)}).initialize();
   const repo=createRepository(db),finance=createFinanceService(repo);
   await finance.execute({action:'simple.create',month:'2026-09',expectedRevision:(await repo.load()).revision,data:{name:'Anterior',value:123.45,paid:true}});
-  const before=await repo.load(),plan=await planOctober(before);
-  assert.deepEqual(plan.counts,{simple:13,installments:25,recurring:3,cards:1,skipped:0});
-  assert.equal(purchases.reduce((n,p)=>n+p.cents,0),272282);
+  const before=await repo.load(),plan=await planOctober(before,purchases);
+  assert.deepEqual(plan.counts,{simple:1,installments:1,recurring:3,cards:1,skipped:0});
+  assert.equal(purchases.reduce((n,p)=>n+p.cents,0),3000);
   await repo.save(before,plan.next);
   const after=await repo.load();
   const originalState=JSON.stringify(after.store);
   const card=computeOperationalMonthlyAccounts('2026-10',after.store).find(a=>a.type==='credit_card')!;
   const statement=cardStatementRows(card,after.store);
-  assert.equal(card.amount,2722.82);
-  assert.equal(statement.length,38);
-  assert.equal(statement.filter(row=>row.purchaseDate).length,21);
-  assert.equal(statement.filter(row=>!row.purchaseDate).length,17);
-  assert.deepEqual(statement.filter(row=>row.purchaseDate).map(row=>row.purchaseDate),[
-    ...Array(6).fill('2026-10-22'),...Array(5).fill('2026-10-21'),...Array(4).fill('2026-10-20'),
-    '2026-10-14','2026-10-13','2026-10-09','2026-10-09','2026-10-04','2026-10-01',
-  ]);
+  assert.equal(card.amount,30);
+  assert.equal(statement.length,2);
   for(const expected of purchases) {
     const row=statement.find(({item})=>item.description===expected.name && Math.round(item.amount*100)===expected.cents
       && (expected.total ? item.installmentInfo?.current===expected.current && item.installmentInfo?.total===expected.total : !item.isInstallment));
@@ -48,8 +41,8 @@ test('October import preserves old SQL rows, dates, current installments and is 
   assert.equal(JSON.stringify(after.store),originalState,'Statement projection cannot mutate any financial record');
   for(const [table,rows] of Object.entries(before.tables))for(const row of rows)
     assert.ok(after.tables[table].some(r=>JSON.stringify(r)===JSON.stringify(row)),table);
-  const again=await planOctober(after);assert.deepEqual(again.next,after.store);
-  assert.deepEqual(again.counts,{simple:0,installments:0,recurring:0,cards:0,skipped:38});
+  const again=await planOctober(after,purchases);assert.deepEqual(again.next,after.store);
+  assert.deepEqual(again.counts,{simple:0,installments:0,recurring:0,cards:0,skipped:2});
   for(const item of purchases.filter(p=>p.total)) {
     const p=after.store.installmentPurchases.find(p=>{const s=getInstallmentStatusForMonth(p,'2026-10');return s.description===item.name && s.currentInstallment===item.current && s.totalInstallments===item.total && Math.round(s.installmentAmount*100)===item.cents;})!;
     assert.ok(p);assert.equal(getInstallmentStatusForMonth(p,'2026-09').isActive,false);

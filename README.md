@@ -17,10 +17,7 @@ não informa versões, configuração ou detalhes internos. Não verifica o Neon
 ## Backend e secrets
 
 - `api/`: pontos de entrada HTTP para `/api/health` e `/api/db-health`.
-  O diagnóstico do banco aceita GET/HEAD e consulta somente metadados em uma
-  transação read-only. Confirma `neondb`, `finance_v2` e 25 tabelas (18 financeiras,
-  três de autenticação, uma de chat, pagamentos mobile, autorias e comprovantes Seven); falhas
-  retornam HTTP 500 com mensagem genérica, sem detalhes de conexão.
+  O diagnóstico do banco exige sessão com papel de proprietário. GET e HEAD verificam objetos necessários em uma transação somente leitura.
 - `server/neon.ts`: fonte única do cliente HTTP Neon server-side. `getNeonClient()`
   valida a configuração e cria/reutiliza o cliente por instância do runtime.
   Importar o módulo não lê secrets; criar o cliente não executa consultas.
@@ -149,3 +146,19 @@ a ação executada. O ambiente isolado usa esse mesmo roteador.
 falha se houver mais de 12. Novas rotas devem ser agrupadas em funções existentes
 quando necessário. O sucesso do build local não confirma a publicação: o deploy
 na Vercel precisa terminar em `Ready`.
+
+## Revisão da auditoria
+
+Use o Node indicado em `.nvmrc`, execute `npm ci`, `npm run lint`, `npm test` e `npm run build`.
+O teste `npm run test:browser` inicia seu próprio PGlite em loopback com credenciais temporárias.
+No Linux, instale o navegador com `npx playwright install --with-deps chromium`. No Windows o teste usa o Edge.
+
+A sequência aplicável está em `database/migrations.ts`. O arquivo de rascunho está fora da sequência.
+A migração 007 associa datas a IDs de despesas existentes por assinatura da importação confirmada e horário exato.
+Registros ambíguos, renomeados ou sem confirmação exigem conferência privada por ID. Parcelas mantêm a data explícita nas notas.
+O commit `2804c94` introduziu a lista no código do frontend. Quem teve acesso aos commits ou aos bundles publicados a partir deles pode ter obtido uma cópia. O novo build elimina a lista. A verificação de retenção de deploys antigos, caches e cópias do Git depende do responsável pela publicação.
+
+O financeiro da interface usa `GET /api/finance?month=AAAA-MM&view=state`. O comando devolve o estado gravado com sua revisão.
+Uma edição que consumiria um pagamento de fatura é recusada. A regra atual não prevê criação automática de crédito ou estorno.
+
+No ensaio HTTP local com 36 meses fictícios e sete leituras por variante, a última execução mediu 16.305 bytes e mediana de 27,3 ms na projeção completa, contra 14.644 bytes e 25,9 ms na resposta usada pela interface. Em outra execução as medianas foram 16,0 e 18,4 ms. O ganho repetível foi a redução de bytes e a eliminação de uma leitura após comandos confirmados.
