@@ -16,6 +16,11 @@ export function paymentBalances(payments: MobilePayment[] = [], month: string, i
   return { paid: paid / 100, outgoing: outgoing / 100, incoming: incoming / 100 };
 }
 
+export function invoiceExcessCents(account: UnifiedMonthlyAccount | undefined) {
+  if (!account?.cardInfo) return 0;
+  return Math.max(0, Math.round((account.cardInfo.paidAmount ?? 0) * 100) - Math.round(account.amount * 100));
+}
+
 export function openAmount(account: UnifiedMonthlyAccount) {
   return account.paymentInfo?.openAmount ?? account.cardInfo?.totalOpenAmount ??
     (account.status === 'pago' ? 0 : account.amount);

@@ -80,7 +80,7 @@ export function createFinanceService(repository = createRepository()) {
             if (!changed) throw invalid(); next = changed;
           }
           assertFinancialMutation(before.store, next);
-          assertRecordedBalances(next);
+          assertRecordedBalances(before.store, next);
         }
       } catch (error) {
         if (error instanceof FoundationError) throw error;

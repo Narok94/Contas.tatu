@@ -2,6 +2,8 @@ import { FinanceDataStore, computeMonthlyAccounts, computeFinancialSummary } fro
 import { AccountType, PaymentStatus, UnifiedMonthlyAccount } from '../types/finance.js';
 import { getInstallmentStatusForMonth } from './installmentTimeline.js';
 
+import { invoiceExcessCents } from './paymentBalances.js';
+
 // Commands can target a month different from the one currently displayed.
 export function assertFinancialMutation(previous: FinanceDataStore, next: FinanceDataStore) {
   const invoicesByMonth = new Map<string, UnifiedMonthlyAccount[]>();
@@ -13,14 +15,16 @@ export function assertFinancialMutation(previous: FinanceDataStore, next: Financ
     if (!(row.paidAmount || row.status === 'pago')) continue;
     const updated = next.cardMonthlyInvoices.find(item => item.id === row.id);
     if (!updated) throw new Error('Fatura com pagamento registrado.');
-    // Explicit payment commands may replace the accumulated amount.
-    if (updated.paidAmount !== row.paidAmount || updated.status !== row.status) continue;
     const current = invoice(row.month, row.cardId);
-    const inferred = row.paidAmount == null && row.status === 'pago'
-      ? computeMonthlyAccounts(row.month, previous).find(a => a.type === 'credit_card' && a.id === row.cardId)?.cardInfo?.currentMonthAmount
+    const excess = invoiceExcessCents(current);
+    // A legacy invoice without an explicit payment inferred it from that month's purchases.
+    const keepInferredPayment = row.paidAmount == null && row.status === 'pago' &&
+      updated.paidAmount == null && updated.status === 'pago';
+    const original = excess > 0 || keepInferredPayment
+      ? computeMonthlyAccounts(row.month, previous).find(a => a.type === 'credit_card' && a.id === row.cardId)
       : undefined;
-    if (!current || Math.max(inferred ?? 0, current.cardInfo?.paidAmount ?? 0) > current.amount ||
-        (inferred !== undefined && inferred !== current.cardInfo?.currentMonthAmount)) {
+    if (!current || excess > invoiceExcessCents(original) ||
+        (keepInferredPayment && original?.cardInfo?.currentMonthAmount !== current.cardInfo?.currentMonthAmount)) {
       throw new Error('A alteração afetaria o valor já pago na fatura.');
     }
   }

@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { backupJournal } from '../server/backup/journal.js';
 import { applyMigrations } from '../database/migrations.js';
@@ -241,4 +241,46 @@ test('confirmed date backfill is keyed to one existing ID and survives edits and
   assert.deepEqual(await f.repository.load(),after);
   await f.run('expense.edit',month,{...data,id:row.id,description:'Editado'});
   assert.equal((await f.service.state(month)).state.cardExpenses[0].purchaseDate,'2026-10-17');
+});
+
+async function legacyInvoiceWithExcess(t: TestContext) {
+  const f = await fixture(t);
+  const month = '2026-10';
+  const card = (await f.run('card.create', month, { name: 'Cartão de teste' })).state.creditCards[0];
+  const expense = (await f.run('expense.create', month, {
+    cardId: card.id, description: 'Compra de teste', amount: 100,
+  })).state.cardExpenses[0];
+  await f.run('payment', month, { id: card.id, type: 'credit_card', status: 'parcial', amount: 60 });
+  const actor = (await f.pg.query<{id: string}>('SELECT id FROM finance_v2.app_users LIMIT 1')).rows[0].id;
+  await f.service.execute({
+    action: 'payment.mobile', month, expectedRevision: (await f.repository.load()).revision,
+    data: { requestId: randomUUID(), id: card.id, type: 'credit_card', amount: 40, expectedOpen: 40, transfer: false },
+  }, actor);
+  // Reproduce an existing invoice imported from before the payment guard.
+  await f.pg.query('UPDATE finance_v2.card_expenses SET amount=80 WHERE id=$1', [expense.id]);
+  const invoice = (await f.view(month)).accounts.find(account => account.id === card.id)!;
+  assert.equal(invoice.amount, 80);
+  assert.equal(invoice.cardInfo?.paidAmount, 100);
+  return { f, month, expense };
+}
+
+test('legacy invoice excess: an unrelated future account can be registered', async t => {
+  const { f } = await legacyInvoiceWithExcess(t);
+  const before = (await f.repository.load()).store;
+  await f.run('simple.create', '2027-04', { name: 'Conta futura', value: 20 });
+  const after = (await f.repository.load()).store;
+  assert.equal(after.simpleAccounts.length, 1);
+  const future = after.simpleAccounts[0];
+  assert.equal(future.month, '2027-04');
+  assert.equal(future.value, 20);
+  assert.deepEqual({ ...after, simpleAccounts: before.simpleAccounts }, before);
+});
+
+test('legacy invoice excess: a further reduction is rejected atomically', async t => {
+  const { f, month, expense } = await legacyInvoiceWithExcess(t);
+  const before = await f.repository.load();
+  await assert.rejects(f.run('expense.edit', month, {
+    id: expense.id, description: expense.description, amount: 79.99,
+  }), { status: 422 });
+  assert.deepEqual(await f.repository.load(), before);
 });
