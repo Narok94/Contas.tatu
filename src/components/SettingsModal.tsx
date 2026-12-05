@@ -1,3 +1,4 @@
+import { DialogOverlay } from './DialogOverlay';
 import { categoryDisplayColor } from '../utils/categoryPalette';
 import React, { useState } from 'react';
 import { X, Plus, Edit2, Trash2, Tag, RefreshCw, Check } from 'lucide-react';
@@ -98,14 +99,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <>
-      <div
+      <DialogOverlay titleId="settings-modal-title" onClose={onClose}
         id="settings-modal-overlay"
         className="fixed inset-0 z-50 flex items-center justify-center bg-brand/40 backdrop-blur-xs p-4"
       >
         <div
           id="settings-modal-box"
-          role="dialog"
-          aria-modal="true"
           className="tatu-dialog bg-white border border-line rounded-3xl shadow-xl max-w-lg w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[85vh]"
         >
           {/* Header */}
@@ -115,7 +114,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <Tag className="w-4 h-4" />
               </div>
               <div>
-                <h2 className="text-base font-semibold text-stone-900 tracking-tight">
+                <h2 id="settings-modal-title" className="text-base font-semibold text-stone-900 tracking-tight">
                   Configurações
                 </h2>
                 <p className="text-xs text-stone-500">
@@ -291,7 +290,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>}
           </div>
         </div>
-      </div>
+      </DialogOverlay>
 
       {/* Confirmação de exclusão da categoria */}
       <ConfirmDialog

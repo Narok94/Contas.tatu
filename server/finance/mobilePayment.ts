@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { computeMonthlyAccounts, type FinanceDataStore } from '../../src/domain/financeRules.js';
 import { assertMonthOpen } from '../../src/domain/monthOperations.js';
-import { openAmount, roundPayment } from '../../src/domain/paymentBalances.js';
+import { invoiceExcessCents, openAmount, roundPayment } from '../../src/domain/paymentBalances.js';
 import type { AccountType } from '../../src/types/finance.js';
 import { addMonths } from '../../src/utils/formatters.js';
 import { FoundationError } from '../foundation.js';
@@ -54,12 +54,16 @@ export function recordMobilePayment(store: FinanceDataStore, month: string, inpu
     categoryName: account.category?.name, location, paidAmount: amount, remainingAmount, createdAt, ...target });
 }
 
-export function assertRecordedBalances(store: FinanceDataStore) {
+export function assertRecordedBalances(previous: FinanceDataStore, store: FinanceDataStore) {
   const accounts = new Map<string, ReturnType<typeof computeMonthlyAccounts>>();
   function assertBalance(month: string, id: string, type: AccountType) {
     if (!accounts.has(month)) accounts.set(month, computeMonthlyAccounts(month, store));
     const account = accounts.get(month)!.find(row => row.id === id && row.type === type);
     if (!account || (account.paymentInfo?.paidAmount ?? 0) > account.amount) {
+      if (account && type === 'credit_card') {
+        const original = computeMonthlyAccounts(month, previous).find(row => row.id === id && row.type === type);
+        if (invoiceExcessCents(account) <= invoiceExcessCents(original)) return;
+      }
       throw new FoundationError(422, 'A alteração afetaria um pagamento ou saldo transferido já registrado.');
     }
   }

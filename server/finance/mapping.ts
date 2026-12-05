@@ -10,7 +10,7 @@ export const mappings = {
   recurringDefinitions: ['recurring_definitions', { id: 'id', name: 'name', categoryId: 'category_id', startMonth: 'start_month', isActive: 'is_active', notes: 'notes', createdAt: 'created_at' }],
   recurringMonthlyRecords: ['recurring_monthly_records', { id: 'id', definitionId: 'definition_id', month: 'month', value: 'amount', isValueSet: 'is_value_set', status: 'status', notes: 'notes' }],
   installmentPurchases: ['installment_purchases', { id: 'id', startMonth: 'start_month', notes: 'notes', createdAt: 'created_at' }],
-  cardExpenses: ['card_expenses', { id: 'id', cardId: 'card_id', description: 'description', amount: 'amount', month: 'month', categoryId: 'category_id', createdAt: 'created_at' }],
+  cardExpenses: ['card_expenses', { id: 'id', purchaseDate: 'purchase_date', cardId: 'card_id', description: 'description', amount: 'amount', month: 'month', categoryId: 'category_id', createdAt: 'created_at' }],
   cardMonthlyInvoices: ['card_monthly_invoices', { id: 'id', cardId: 'card_id', month: 'month', status: 'recorded_status', paidAmount: 'paid_amount', manualAdjustment: 'manual_adjustment', paidAt: 'paid_at' }],
 } as const;
 const versionMap = { revision: 'revision', operation: 'operation', effectiveFromMonth: 'effective_from_month', description: 'description', totalAmount: 'total_amount', installmentsCount: 'installments_count', baseInstallmentNumber: 'base_installment_number', creditCardId: 'credit_card_id', categoryId: 'category_id', roundingRule: 'rounding_rule', payoffAmount: 'payoff_amount', reason: 'reason', recordedAt: 'occurred_at' };

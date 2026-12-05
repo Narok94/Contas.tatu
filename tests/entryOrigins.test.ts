@@ -1,3 +1,4 @@
+import { applyMigrations } from '../database/migrations.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -10,7 +11,7 @@ import { accountMetadata, compareCreatedAt, entryMetadata } from '../src/utils/e
 
 test('creation author is authenticated, immutable across edits/payments and persists after reload and archival', async t => {
   const pg = new PGlite(); t.after(() => pg.close());
-  for (const name of ['001_finance_v2', '004_mobile_payments', '005_entry_origins']) await pg.exec(readFileSync(`database/migrations/${name}.sql`, 'utf8'));
+  await applyMigrations(pg);
   const db: Transport = { batch: (queries, readOnly) => pg.transaction(async tx => {
     if (readOnly) await tx.exec('SET TRANSACTION READ ONLY');
     const rows = [];

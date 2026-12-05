@@ -1,3 +1,5 @@
+import { backupJournal } from '../server/backup/journal.js';
+import { applyMigrations } from '../database/migrations.js';
 import { sevenHandler } from '../server/seven/api.js';
 import { createSevenService } from '../server/seven/service.js';
 import { createServer as httpServer, type IncomingMessage } from 'node:http';
@@ -31,12 +33,7 @@ async function main() {
   if (isolated) {
     const { PGlite } = await import('@electric-sql/pglite');
     const pg = new PGlite();
-    await pg.exec(await readFile(new URL('../database/migrations/001_finance_v2.sql', import.meta.url), 'utf8'));
-    await pg.exec(await readFile(new URL('../database/migrations/002_closed_auth.sql', import.meta.url), 'utf8'));
-    await pg.exec(await readFile(new URL('../database/migrations/003_household_chat.sql', import.meta.url), 'utf8'));
-    await pg.exec(await readFile(new URL('../database/migrations/004_mobile_payments.sql', import.meta.url), 'utf8'));
-    await pg.exec(await readFile(new URL('../database/migrations/005_entry_origins.sql', import.meta.url), 'utf8'));
-    await pg.exec(await readFile(new URL('../database/migrations/006_seven_receipts.sql', import.meta.url), 'utf8'));
+    await applyMigrations(pg);
     transport = { batch: (queries, readOnly) => pg.transaction(async tx => {
       if (readOnly) await tx.exec('SET TRANSACTION READ ONLY');
       const results = [];
@@ -61,8 +58,7 @@ async function main() {
   const chatService=createChatService(transport ?? neonTransport);
   const chat=chatHandler(false,chatService,auth), chatConfirm=chatHandler(true,chatService,auth);
   // Isolated mode must never inherit administrative credentials or contact real Neon.
-  const backup=backupHandler(createNeonBackupService(isolated?{env:{}}:{}),auth);
-  const vite = await viteServer({ envDir: false, server: { middlewareMode: true }, appType: 'spa' });
+  const backup=backupHandler(createNeonBackupService(isolated?{env:{}}:{}),auth,backupJournal(transport));
   const server = httpServer(async (req, res) => {
     try {
       if (isolated) res.setHeader('X-Contas-Tatu-Isolated', 'true');
@@ -85,6 +81,7 @@ async function main() {
       vite.middlewares(req, res);
     } catch { res.writeHead(500, { 'Content-Type': 'application/json' }); res.end('{"error":"Local request failed"}'); }
   });
+  const vite = await viteServer({ envDir: false, server: { middlewareMode: true, hmr: {server} }, appType: 'spa' });
   const port = Number(process.env.CONTAS_TATU_LOCAL_PORT ?? 3100);
   server.listen(port, '127.0.0.1', () => console.log(`Controlled ${isolated ? 'isolated PGlite' : 'Neon'} app: http://127.0.0.1:${port}`));
   const shutdown = async () => { server.close(); await vite.close(); await closeDatabase(); process.exit(0); };

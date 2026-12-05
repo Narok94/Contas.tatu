@@ -44,6 +44,7 @@ test('only confirmed October import records recover simple purchase dates; creat
   simple('created-later','Uber',11.42,'2026-10-30T15:00:00.000Z');
   simple('other-month','Uber',11.42,'2026-10-22T15:00:00.000Z','2026-11');
   simple('confirmed','Uber',11.42,'2026-10-22T15:00:00.000Z');
+  store.cardExpenses.find(row=>row.id==='confirmed')!.purchaseDate='2026-10-22';
   const before=JSON.stringify({store,account});
   const rows=cardStatementRows(account,store);
   assert.deepEqual(rows.map(row=>[row.item.id,row.purchaseDate]),[
@@ -51,7 +52,7 @@ test('only confirmed October import records recover simple purchase dates; creat
   ]);
   assert.equal(JSON.stringify({store,account}),before);
   store.cardExpenses.push({...store.cardExpenses.find(row=>row.id==='confirmed')!,id:'duplicate'});
-  assert.equal(cardStatementRows(account,store).find(row=>row.item.id==='confirmed')?.purchaseDate,undefined,'Ambiguous copies stay undated');
+  assert.equal(cardStatementRows(account,store).find(row=>row.item.id==='confirmed')?.purchaseDate,'2026-10-22','Dates remain attached to IDs');
 });
 
 test('installment dates use explicit notes, never installment position, start month or creation time',()=>{

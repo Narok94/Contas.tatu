@@ -55,7 +55,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
       id={`account-card-${account.id}`}
       className={`account-tile group relative rounded-2xl border transition-all duration-200 self-start h-fit shadow-xs hover:shadow-sm ${
         isPaid
-          ? 'bg-success-soft border-line border-l-2 border-l-emerald-500'
+          ? 'account-paid'
           : isZeroValueRecurring
           ? 'bg-white border-amber-300 border-l-4 border-l-amber-400'
           : 'bg-white border-line border-l-4 border-l-amber-500 hover:border-line-strong'

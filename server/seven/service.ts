@@ -56,19 +56,22 @@ export function createSevenService(db: Transport = neonTransport) {
       authorize(user);
       const v = validateExpense(value);
       const params = [v.id,user.householdId,user.id,v.description,v.location,v.date,v.cents,v.notes,v.accountId,JSON.stringify(v.images),v.version];
-      try {
-        const [rows] = await db.batch([q(`INSERT INTO finance_v2.seven_expenses AS e
-          (id,household_id,owner_id,description,location,expense_date,cents,notes,account_id,images)
-          SELECT $1,$2,$3,$4,$5,$6::date,$7,$8,$9,$10::jsonb WHERE
-          ($11::integer=0 OR EXISTS(SELECT 1 FROM finance_v2.seven_expenses WHERE id=$1 AND owner_id=$3 AND household_id=$2))
-          AND ($9::uuid IS NULL OR EXISTS(SELECT 1 FROM finance_v2.simple_accounts WHERE id=$9 AND household_id=$2 AND archived_at IS NULL))
-          ON CONFLICT(id) DO UPDATE SET description=EXCLUDED.description,location=EXCLUDED.location,expense_date=EXCLUDED.expense_date,
-          cents=EXCLUDED.cents,notes=EXCLUDED.notes,account_id=EXCLUDED.account_id,images=EXCLUDED.images,version=e.version+1,updated_at=CURRENT_TIMESTAMP
-          WHERE e.owner_id=$3 AND e.household_id=$2 AND e.version=$11
-          RETURNING id,version`,params)],false);
-        if (!rows.length) throw new Error();
-        return rows[0];
-      } catch { throw new FoundationError(409,'Registro duplicado, vínculo indisponível ou versão alterada. Atualize a lista antes de tentar novamente.'); }
+      const [rows] = await db.batch([q(`INSERT INTO finance_v2.seven_expenses AS e
+        (id,household_id,owner_id,description,location,expense_date,cents,notes,account_id,images)
+        SELECT $1,$2,$3,$4,$5,$6::date,$7,$8,$9,$10::jsonb WHERE
+        ($11::integer=0 OR EXISTS(SELECT 1 FROM finance_v2.seven_expenses WHERE id=$1 AND owner_id=$3 AND household_id=$2))
+        AND ($9::uuid IS NULL OR EXISTS(SELECT 1 FROM finance_v2.simple_accounts WHERE id=$9 AND household_id=$2 AND archived_at IS NULL))
+        ON CONFLICT(id) DO UPDATE SET description=EXCLUDED.description,location=EXCLUDED.location,expense_date=EXCLUDED.expense_date,
+        cents=EXCLUDED.cents,notes=EXCLUDED.notes,account_id=EXCLUDED.account_id,images=EXCLUDED.images,version=e.version+1,updated_at=CURRENT_TIMESTAMP
+        WHERE e.owner_id=$3 AND e.household_id=$2 AND e.version=$11
+        RETURNING id,version`,params)],false).catch((error:unknown)=>{
+          if (error && typeof error==='object' && 'code' in error && error.code==='23505') {
+            throw new FoundationError(409,'Já existe um comprovante com estes dados ou vínculo.');
+          }
+          throw error;
+        });
+      if (!rows.length) throw new FoundationError(409,'Registro ou vínculo alterado. Atualize a lista.');
+      return rows[0];
     },
     async remove(user: Identity, value: unknown) {
       authorize(user);

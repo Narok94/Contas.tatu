@@ -1,3 +1,4 @@
+import { DialogOverlay } from './DialogOverlay';
 import { InstallmentLifecycle } from './InstallmentLifecycle';
 import React, { useState, useEffect } from 'react';
 import { X, CreditCard as CardIcon, ShoppingBag, Layers } from 'lucide-react';
@@ -155,19 +156,17 @@ export const CardPurchaseModal: React.FC<CardPurchaseModalProps> = ({
   const calculatedInstallment = calculateInstallmentValue(parsedTotal, parsedCount);
 
   return (
-    <div
+    <DialogOverlay titleId="card-purchase-modal-title" onClose={onClose}
       id="card-purchase-modal-overlay"
       className="fixed inset-0 z-50 flex items-center justify-center bg-brand/40 backdrop-blur-xs p-4"
     >
       <div
         id="card-purchase-modal-box"
-        role="dialog"
-        aria-modal="true"
         className="tatu-dialog bg-white border border-line rounded-3xl shadow-xl max-w-md w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150"
       >
         <div className="px-6 py-4 border-b border-stone-200 flex items-center justify-between">
           <div>
-            <h2 className="text-base font-semibold text-stone-900 tracking-tight">
+            <h2 id="card-purchase-modal-title" className="text-base font-semibold text-stone-900 tracking-tight">
               {editingItem ? 'Editar Compra do Cartão' : 'Adicionar Compra no Cartão'}
             </h2>
             <p className="text-xs text-stone-500 mt-0.5">
@@ -176,7 +175,7 @@ export const CardPurchaseModal: React.FC<CardPurchaseModalProps> = ({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            aria-label="Fechar" onClick={onClose}
             className="text-stone-400 hover:text-stone-600 p-1 rounded-md transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -371,6 +370,6 @@ export const CardPurchaseModal: React.FC<CardPurchaseModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </DialogOverlay>
   );
 };

@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { DEFAULT_HOUSEHOLD_ID, FoundationError } from '../foundation.js';
 import { neonTransport, q, type Transport } from '../finance/repository.js';
 
-export interface Identity { id: string; name: string; householdId: string }
+export interface Identity { id: string; name: string; householdId: string; role?: string }
 export const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 export const temporaryDigest = (token: string, key: string) => digest(`temporary:${token}:${key}`);
 // Constant-cost dummy verification for unknown logins; no initial password is embedded.
@@ -12,7 +12,7 @@ const invalid = () => new FoundationError(401, 'Usuário ou senha incorretos.');
 export function createAuthService(db: Transport = neonTransport) {
   async function lookup(token: string, navigationKey?: string) {
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return undefined;
-    const [rows] = await db.batch([q(`SELECT u.id,u.display_name AS name,m.household_id AS "householdId",
+    const [rows] = await db.batch([q(`SELECT u.id,m.role,u.display_name AS name,m.household_id AS "householdId",
       s.persistent,s.absolute_expires_at,s.renewed_at,s.expires_at
       FROM finance_v2.auth_sessions s JOIN finance_v2.auth_credentials c ON c.user_id=s.user_id
       JOIN finance_v2.app_users u ON u.id=s.user_id
@@ -38,7 +38,7 @@ export function createAuthService(db: Transport = neonTransport) {
         ON CONFLICT(key_hash) DO UPDATE SET attempts=CASE WHEN auth_login_limits.window_start < CURRENT_TIMESTAMP-INTERVAL '15 minutes' THEN 1 ELSE auth_login_limits.attempts+1 END,
         window_start=CASE WHEN auth_login_limits.window_start < CURRENT_TIMESTAMP-INTERVAL '15 minutes' THEN CURRENT_TIMESTAMP ELSE auth_login_limits.window_start END RETURNING attempts`, [key])), false);
       if (counted.some(r => Number(r[0].attempts) > 10)) throw new FoundationError(429, 'Muitas tentativas. Aguarde alguns minutos e tente novamente.');
-      const [users] = await db.batch([q(`SELECT c.user_id AS id,c.password_hash,c.password_version,u.display_name AS name
+      const [users] = await db.batch([q(`SELECT c.user_id AS id,m.role,c.password_hash,c.password_version,u.display_name AS name
         FROM finance_v2.auth_credentials c JOIN finance_v2.app_users u ON u.id=c.user_id
         JOIN finance_v2.household_memberships m ON m.user_id=c.user_id AND m.household_id=$2
         WHERE c.login=$1 AND c.enabled AND m.role IN ('owner','editor')`, [login, DEFAULT_HOUSEHOLD_ID])], true);
@@ -51,17 +51,18 @@ export function createAuthService(db: Transport = neonTransport) {
       const writes = [q(`INSERT INTO finance_v2.auth_sessions(token_hash,user_id,password_version,persistent,expires_at,absolute_expires_at)
         VALUES($1,$2,$3,$4,CURRENT_TIMESTAMP+$5::integer*INTERVAL '1 second',CURRENT_TIMESTAMP+$6::integer*INTERVAL '1 second')`,
         [persistent ? digest(token) : temporaryDigest(token,v.navigationKey as string), user.id, user.password_version, persistent, age, persistent ? 90*86400 : age])];
+      writes.push(q('DELETE FROM finance_v2.auth_login_limits WHERE key_hash=$1', [limits[1]]));
       if (previous && /^[A-Za-z0-9_-]{43}$/.test(previous)) writes.push(q('DELETE FROM finance_v2.auth_sessions WHERE token_hash=$1',[digest(previous)]));
       // Expired auth records only; no financial or legacy data is touched.
       writes.push(q('DELETE FROM finance_v2.auth_sessions WHERE expires_at<CURRENT_TIMESTAMP'));
       writes.push(q("DELETE FROM finance_v2.auth_login_limits WHERE window_start<CURRENT_TIMESTAMP-INTERVAL '1 day'"));
       await db.batch(writes, false);
-      return { token, age: persistent ? age : undefined, user: { id: String(user.id), name: String(user.name), householdId: DEFAULT_HOUSEHOLD_ID } };
+      return { token, age: persistent ? age : undefined, user: { id: String(user.id), name: String(user.name), role:String(user.role), householdId: DEFAULT_HOUSEHOLD_ID } };
     },
     async session(token: string, renew = false, navigationKey?: string) {
       const row = await lookup(token,navigationKey);
       if (!row) return undefined;
-      const user: Identity = { id: String(row.id), name: String(row.name), householdId: String(row.householdId) };
+      const user: Identity = { id: String(row.id), name: String(row.name), role:String(row.role), householdId: String(row.householdId) };
       // Renew the server expiry with the same opaque login token. Logout can always revoke it,
       // even when another tab has an outstanding renewal response. Absolute lifetime never grows.
       if (renew && row.persistent && Date.now()-new Date(String(row.renewed_at)).getTime() > 86400_000) {

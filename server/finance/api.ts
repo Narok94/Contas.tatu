@@ -18,9 +18,10 @@ export function financeHandler(commands: boolean, service = createFinanceService
       const identity = await authenticated(request,auth);
       if (!identity) { send(401, { error: 'Entre para continuar.' }); return; }
       const query = request.query ?? {};
-      if (Object.keys(query).some(k => commands || !['month', 'payoffId'].includes(k))) throw new FoundationError(400, 'Invalid query');
+      if (Object.keys(query).some(k => commands || !['month', 'payoffId','view'].includes(k))) throw new FoundationError(400, 'Invalid query');
+      if (query.view !== undefined && (query.view !== 'state' || query.payoffId)) throw new FoundationError(400,'Invalid view');
       const result = commands ? await service.execute(await readBody(request), identity.id) :
-        query.payoffId ? await service.payoffQuote(query.payoffId, query.month) : await service.read(query.month);
+        query.payoffId ? await service.payoffQuote(query.payoffId, query.month) : query.view === 'state' ? await service.state(query.month) : await service.read(query.month);
       send(200, result);
     } catch (error) {
       if (error instanceof FoundationError) send(error.status, { error: error.message });

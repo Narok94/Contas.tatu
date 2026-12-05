@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { computeMonthlyAccounts, computeOperationalMonthlyAccounts, computeFinancialSummary, getPreviousPendingCardInvoices, FinanceDataStore } from '../src/domain/financeRules';
-import { recordPayment, closeMonth, reopenMonth, canCloseMonth } from '../src/domain/monthOperations';
+import { assertFinancialMutation, recordPayment, closeMonth, reopenMonth, canCloseMonth } from '../src/domain/monthOperations';
 import { computeAnnualHistory } from '../src/domain/history';
 import { loadFinanceStore, saveFinanceStore } from '../src/services/financeStorage';
 
@@ -227,4 +227,17 @@ test('snapshot legado mantém valores oficiais, sem apagar dívida após fechame
   assert.deepEqual(paid.closedMonths, snapshot);
   assert.deepEqual(carry(reopenMonth(paid, '2026-09'), '2026-11'), []);
   assert.equal(computeAnnualHistory(2026, paid).total, 2900);
+});
+
+test('editing or archiving an earlier purchase preserves payments against the carried balance', () => {
+  const before=pay(fixture(),'2026-09',2500);
+  for (const amount of [0,300,600]) {
+    const after=structuredClone(before);
+    if (amount) after.cardExpenses[0].amount=amount;
+    else after.cardExpenses.shift();
+    if (amount===600) assert.doesNotThrow(()=>assertFinancialMutation(before,after));
+    else assert.throws(()=>assertFinancialMutation(before,after),/pago/);
+  }
+  const archived={...before,creditCards:[],cardMonthlyInvoices:[]};
+  assert.throws(()=>assertFinancialMutation(before,archived),/pagamento/);
 });

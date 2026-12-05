@@ -24,7 +24,7 @@ export function cardCommand(s: FinanceDataStore, action: string, m: string, d: R
     const cardId = old?.cardId ?? find(s.creditCards, d.cardId).id;
     const targetMonth = old?.month ?? cardPurchaseMonth(s, cardId, m);
     assertMonthOpen(s, targetMonth);
-    const row = { id: old?.id ?? randomUUID(), cardId, description: text(d.description)!, amount: money(d.amount),
+    const row = { id: old?.id ?? randomUUID(), purchaseDate: old?.purchaseDate, cardId, description: text(d.description)!, amount: money(d.amount),
       categoryId: ref(d.categoryId, s.categories), month: targetMonth, createdAt: old?.createdAt ?? new Date().toISOString() };
     s.cardExpenses = old ? s.cardExpenses.map(e => e.id === row.id ? row : e) : [...s.cardExpenses, row];
   } else if (action === 'expense.archive') {

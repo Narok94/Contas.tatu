@@ -5,7 +5,7 @@ import { useFinance } from '../context/FinanceContext';
 import { MonthSelector } from './MonthSelector';
 import { useAuth } from '../auth/AuthContext';
 import { formatMonthYear } from '../utils/formatters';
-import logo from '../assets/tatu/contastatu.png';
+import logo from '../assets/tatu/contastatu.webp';
 
 export const Header: React.FC<{ onAccounts?: () => void }> = ({ onAccounts }) => {
   const { user, logout } = useAuth();

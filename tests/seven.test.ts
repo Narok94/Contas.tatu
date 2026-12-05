@@ -1,3 +1,4 @@
+import { applyMigrations } from '../database/migrations.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -16,7 +17,7 @@ import { monthlyReport } from '../src/seven/report.js';
 const image={name:'print.png',data:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1cAAAAASUVORK5CYII='};
 test('Seven persists private receipts without modifying household finance',async t=>{
   const pg=new PGlite();t.after(()=>pg.close());
-  for(const migration of ['001_finance_v2','002_closed_auth','003_household_chat','004_mobile_payments','005_entry_origins','006_seven_receipts'])await pg.exec(readFileSync(`database/migrations/${migration}.sql`,'utf8'));
+  await applyMigrations(pg);
   await pg.exec(readFileSync('database/migrations/006_seven_receipts.sql','utf8'));
   const db:Transport={batch:(qs,ro)=>pg.transaction(async tx=>{if(ro)await tx.exec('SET TRANSACTION READ ONLY');const rows=[];for(const s of qs)rows.push((await tx.query<Record<string,unknown>>(s.text,s.values)).rows);return rows;})};
   await createFoundation({transaction:(qs,ro=false)=>db.batch(qs,ro)}).initialize();
@@ -24,6 +25,9 @@ test('Seven persists private receipts without modifying household finance',async
   const auth=createAuthService(db),seven=createSevenService(db),finance=createFinanceService(createRepository(db));
   const h=await auth.login({login:'Henrique',password,remember:true},'h');
   const j=await auth.login({login:'Jessica',password,remember:true},'j');
+  const down=createSevenService({batch:async()=>{throw new Error('offline')}});
+  await assert.rejects(down.save(h.user,{id:randomUUID(),description:'Teste',location:'Teste',date:'2026-10-10',cents:100,notes:'',accountId:null,images:[image],version:0}),/offline/);
+
   async function invoke(token:string,method:string,body?:unknown,query:Record<string,string>={},origin='http://localhost:3100') {
     let status=0,result:any;
     const req:any={method,body,query,headers:{'content-type':'application/json',cookie:`contas_tatu_session=${token}`,origin,host:'localhost:3100'},socket:{remoteAddress:'127.0.0.1'}};

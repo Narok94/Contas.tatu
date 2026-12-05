@@ -2,6 +2,12 @@ import type { FinanceDataStore } from '../domain/financeRules';
 import { navigationHeaders } from '../auth/navigationSession';
 
 export interface FinanceView { revision: string; month: string; state: FinanceDataStore }
+function validSnapshot(value: Partial<FinanceView> | undefined): value is Pick<FinanceView,'revision'|'state'> {
+  const state=value?.state;
+  return typeof value?.revision==='string' && /^\d+$/.test(value.revision) && !!state &&
+    (['categories','creditCards','simpleAccounts','recurringDefinitions','recurringMonthlyRecords',
+      'installmentPurchases','cardExpenses','cardMonthlyInvoices'] as const).every(key=>Array.isArray(state[key]));
+}
 export class ApiError extends Error {
   constructor(public status: number) {
     super(status === 409 ? 'Os dados mudaram em outra sessão. Confira o estado atualizado antes de tentar novamente.' :
@@ -24,7 +30,7 @@ export function createFinanceApi(fetcher: typeof fetch = globalThis.fetch.bind(g
     } catch (error) { throw error instanceof ApiError ? error : new ApiError(0); }
   }
   return {
-    read: (month: string) => request<FinanceView>(`/api/finance?month=${encodeURIComponent(month)}`),
+    read: (month: string) => request<FinanceView>(`/api/finance?month=${encodeURIComponent(month)}&view=state`),
     command: (action: string, month: string, expectedRevision: string, data: object) =>
       request('/api/finance/commands', 'POST', { action, month, expectedRevision, data }),
     category: (method: 'POST' | 'PATCH' | 'DELETE', id?: string, data?: object) =>
@@ -51,9 +57,7 @@ export class FinanceSession {
     try {
       const view = await this.api.read(month);
       if (seq !== this.sequence) return false;
-      if (view?.month !== month || typeof view.revision !== 'string' || !/^\d+$/.test(view.revision) || !view.state ||
-        !['categories', 'creditCards', 'simpleAccounts', 'recurringDefinitions', 'recurringMonthlyRecords',
-          'installmentPurchases', 'cardExpenses', 'cardMonthlyInvoices'].every(key => Array.isArray(view.state[key as keyof FinanceDataStore]))) throw new ApiError(0);
+      if (view?.month !== month || !validSnapshot(view)) throw new ApiError(0);
       this.patch({ view, ready: true, errorStatus: undefined }); return true;
     } catch (error) { if (seq === this.sequence) this.patch({ errorStatus: error instanceof ApiError ? error.status : 0, error: error instanceof ApiError ? error.message : new ApiError(0).message }); return false; }
     finally { if (seq === this.sequence) this.patch({ loading: false }); }
@@ -62,7 +66,12 @@ export class FinanceSession {
     if (this.snapshot.busy || !this.snapshot.ready || !this.snapshot.view) return false;
     this.patch({ busy: true, error: '' });
     try {
-      await operation(this.snapshot.view.revision);
+      const sequence = this.sequence;
+      const result = await operation(this.snapshot.view.revision) as Partial<FinanceView> | undefined;
+      if (sequence === this.sequence && validSnapshot(result)) {
+        this.patch({view:{month:this.snapshot.month, revision:result.revision, state:result.state},ready:true,errorStatus:undefined});
+        return true;
+      }
       // A failed refresh leaves writes disabled until a successful explicit reload.
       await this.load();
       // A confirmed write must close its form even if the subsequent read fails.

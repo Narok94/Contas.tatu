@@ -1,7 +1,8 @@
+import { authenticated } from '../server/auth/access.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { getNeonClient } from '../server/neon.js';
 
-export default async function dbHealth(request: IncomingMessage, response: ServerResponse) {
+export const healthHandler = (authorize = authenticated) => async function dbHealth(request: IncomingMessage, response: ServerResponse) {
   response.setHeader('Cache-Control', 'no-store');
   response.setHeader('Content-Type', 'application/json; charset=utf-8');
   response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -14,25 +15,33 @@ export default async function dbHealth(request: IncomingMessage, response: Serve
   }
 
   try {
+    const user = await authorize(request);
+    if (user?.role !== 'owner') {
+      response.statusCode = user ? 403 : 401;
+      response.end(request.method === 'HEAD' ? undefined : JSON.stringify({error:'Acesso restrito.'}));
+      return;
+    }
     const sql = getNeonClient();
     const [rows] = await sql.transaction([
-      sql`SELECT current_database() AS database,
-        EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = 'finance_v2') AS schema_exists,
-        (SELECT count(*)::int FROM pg_catalog.pg_class c
-          JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-          WHERE n.nspname = 'finance_v2' AND c.relkind IN ('r', 'p', 'f')) AS tables`,
+      sql`SELECT to_regclass('finance_v2.auth_sessions') IS NOT NULL
+        AND to_regclass('finance_v2.seven_expenses') IS NOT NULL
+        AND to_regclass('finance_v2.backup_requests') IS NOT NULL
+        AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='finance_v2'
+          AND table_name='card_expenses' AND column_name='purchase_date') AS ready`,
     ], { readOnly: true, fetchOptions: { signal: AbortSignal.timeout(10_000) } });
 
     const result = rows[0];
-    if (result?.database !== 'neondb' || result.schema_exists !== true || result.tables !== 25) {
+    if (result?.ready !== true) {
       throw new Error('Unexpected database structure');
     }
     response.statusCode = 200;
     response.end(request.method === 'HEAD' ? undefined : JSON.stringify({
-      status: 'ok', database: 'neondb', schema: 'finance_v2', tables: 25,
+      status: 'ok', schema: 'finance_v2',
     }));
   } catch {
     response.statusCode = 500;
     response.end(request.method === 'HEAD' ? undefined : JSON.stringify({ error: 'Database health check failed' }));
   }
 }
+
+export default healthHandler();

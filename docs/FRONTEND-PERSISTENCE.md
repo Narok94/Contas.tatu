@@ -2,7 +2,7 @@
 
 ## Execução controlada
 
-- `npm run dev:isolated`: aplicação e API em `http://127.0.0.1:3100`, PostgreSQL PGlite **em memória**. Aplica a migration existente apenas nesse banco descartável e inicializa as sete categorias. Não lê `.env.local`, não acessa Neon e perde os dados ao encerrar. PGlite permanece dependência de desenvolvimento.
+- `npm run dev:isolated`: aplicação e API em `http://127.0.0.1:3100`, PostgreSQL PGlite **em memória**. Aplica a sequência de database/migrations.ts apenas nesse banco descartável e inicializa as sete categorias. Não lê `.env.local`, não acessa Neon e perde os dados ao encerrar. PGlite permanece dependência de desenvolvimento.
 - `npm run dev:controlled`: mesma interface/API, usando exclusivamente `CONTAS_TATU_DATABASE_URL` de `.env.local` no servidor. Não cria schema, não inicializa fundação e não importa dados. As ações financeiras do usuário **persistem no Neon real**. Este modo não foi usado para os testes com escrita.
 - Ambos escutam exclusivamente em loopback. `CONTAS_TATU_LOCAL_PORT` permite escolher outra porta. Não executar por proxy/túnel público.
 - `npm run dev` é o Vite isolado, sem os handlers financeiros. Para usar a API completa, usar um dos dois comandos acima.
@@ -16,7 +16,7 @@ O estado financeiro no navegador é uma projeção transitória da resposta do s
 
 | Operação da interface | API |
 | --- | --- |
-| Mês, contas, histórico e resumos | `GET /api/finance?month=YYYY-MM` |
+| Mês, contas, histórico e resumos | `GET /api/finance?month=YYYY-MM&view=state` |
 | Conta simples | `simple.create`, `simple.edit`, `simple.archive` |
 | Conta recorrente / valor mensal | `recurring.create`, `recurring.edit`, `recurring.archive` |
 | Cartão | `card.create`, `card.edit`, `card.archive` |
@@ -33,7 +33,7 @@ Os comandos financeiros são enviados por POST a `/api/finance/commands` com `ex
 ## Estado assíncrono
 
 - Carregamento inicial e mudança de mês mostram estado de carregamento, sem exibir contas de outro mês. Banco vazio utiliza a UI vazia existente.
-- Após mutações, recarrega a projeção preservando o mês; atualização do mesmo mês mantém a tela e os filtros.
+- Após um comando, usa o estado e a revisão devolvidos pela API. Alterações de categoria recarregam a projeção do mês.
 - Um bloqueio síncrono na sessão impede comandos simultâneos, inclusive cliques repetidos antes de React renderizar.
 - HTTP 409 recarrega o estado, preserva o formulário e exige nova decisão do usuário; nunca reenvia automaticamente.
 - Erros usam mensagens locais sanitizadas, sem mostrar corpo bruto, stack ou SQL. Existe recuperação explícita por “Atualizar”/“Tentar novamente”.
