@@ -1,3 +1,4 @@
+import type { FinanceDataStore } from '../../src/domain/financeRules.js';
 import { cardPurchaseMonth } from '../../src/domain/cardBilling.js';
 import { randomUUID } from 'node:crypto';
 import type { Identity } from '../auth/service.js';
@@ -24,15 +25,26 @@ function checkedPreview(value: unknown): Preview {
     cardId: p.cardId === undefined ? undefined : uuid(p.cardId), cardName: p.cardName === undefined ? undefined : text(p.cardName)!,
     categoryId: p.categoryId === undefined ? undefined : uuid(p.categoryId) };
 }
-function guidedPreview(value: unknown): Preview {
+function guidedPreview(value: unknown, allowOtherCard = false): Preview {
   const p = object(value);
-  keys(p, ['name','location','amount','month','count','paymentMethod']);
+  keys(p, ['name','location','amount','month','count','paymentMethod', ...(allowOtherCard ? ['otherCard'] : [])]);
   const paymentMethod = PAYMENT_METHODS.find(method => method === p.paymentMethod);
+  const otherCard = allowOtherCard && p.otherCard === true;
   const amount = money(p.amount), count = integer(p.count, 1, 120);
-  if ((p.paymentMethod !== undefined && !paymentMethod) || amount <= 0 || (count > 1 && paymentMethod !== 'Crédito')) {
+  if ((p.paymentMethod !== undefined && !paymentMethod) || amount <= 0 ||
+      (p.otherCard !== undefined && (!otherCard || paymentMethod !== 'Crédito' || count < 2)) || (count > 1 && paymentMethod !== 'Crédito')) {
     throw new FoundationError(400, 'Lançamento inválido. Confira os dados antes de adicionar.');
   }
-  return { guided: true, name: text(p.name)!, location: text(p.location)!, amount, month: month(p.month), count, paid: !!paymentMethod, paymentMethod };
+  return { guided: true, name: text(p.name)!, location: text(p.location)!, amount, month: month(p.month), count, paid: !!paymentMethod, paymentMethod, ...(otherCard ? { otherCard: true as const } : {}) };
+}
+function resolveBilling(preview: Preview, store: FinanceDataStore) {
+  if ((!preview.otherCard && preview.paymentMethod === 'Crédito') ||
+      (preview.categoryName === 'Cartão' && store.creditCards.length === 1)) {
+    const [card] = store.creditCards;
+    if (!card) throw new FoundationError(422, 'Cadastre um cartão pelo computador para adicionar esta compra.');
+    preview.cardId = card.id;
+  }
+  preview.month = cardPurchaseMonth(store, preview.cardId, preview.month);
 }
 function insert(identity: Identity, id: string, requestId: string, role: 'user'|'assistant', content: string, preview?: Preview, operationId?: string) {
   // A duplicate guided receipt must roll back the financial write in the same transaction.
@@ -103,7 +115,15 @@ export function createChatService(db: Transport = neonTransport) {
       if (rows[0]?.actor_user_id!==identity.id || rows[0]?.content!==content) throw new FoundationError(409,'Message identifier already used');
       return { messages: rows.map(decode) };
     },
-    async confirm(identity: Identity, value: unknown) {
+    async previewGuided(value: unknown) {
+      const preview = guidedPreview(value, true);
+      const { store, revision } = await createRepository(db).load();
+      resolveBilling(preview, store);
+      if (store.closedMonths?.[preview.month]) throw new FoundationError(409, 'Este mês está fechado.');
+      const card = store.creditCards.find(c => c.id === preview.cardId);
+      return { preview, revision, cardName: card?.name };
+    },
+    async confirm(identity: Identity, value: unknown, allowOtherCard = false) {
       const input=object(value); keys(input,['id','expectedRevision','preview','guidedExpense']);
       const id=uuid(input.id);
       const guided = input.guidedExpense !== undefined;
@@ -122,7 +142,7 @@ export function createChatService(db: Transport = neonTransport) {
         if (message.saved) return { alreadySaved: true, message: decode(message) };
         if (message.preview.stage && message.preview.stage !== 'ready') throw new FoundationError(400,'Responda às perguntas antes de confirmar.');
       }
-      const preview = guided ? guidedPreview(input.guidedExpense) : checkedPreview(input.preview ?? message.preview);
+      const preview = guided ? guidedPreview(input.guidedExpense, allowOtherCard) : checkedPreview(input.preview ?? message.preview);
       if (!guided && message.preview.location) {
         if (!preview.location || preview.cardId) throw new FoundationError(400,'Invalid structured preview');
         if (preview.count !== message.preview.count) throw new FoundationError(400,'Mantenha o parcelamento informado. Para mudar, envie um novo lançamento.');
@@ -134,12 +154,7 @@ export function createChatService(db: Transport = neonTransport) {
       // Use one snapshot for category resolution and the existing revision guard.
       // Missing payment categories are created only in the confirmed transaction.
       const loaded=await createRepository(db).load();
-      if (preview.paymentMethod === 'Crédito' || (preview.categoryName === 'Cartão' && loaded.store.creditCards.length === 1)) {
-        const [card] = loaded.store.creditCards;
-        if (!card) throw new FoundationError(422, 'Cadastre um cartão pelo computador para adicionar esta compra.');
-        preview.cardId = card.id;
-      }
-      preview.month = cardPurchaseMonth(loaded.store, preview.cardId, preview.month);
+      resolveBilling(preview, loaded.store);
       let categoryRow: Row | undefined;
       if(preview.categoryName) {
         const normalized=(name:string)=>name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();

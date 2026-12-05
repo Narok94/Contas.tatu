@@ -24,7 +24,25 @@ export function createAuthService(db: Transport = neonTransport) {
         navigationKey && /^[0-9a-f]{64}$/.test(navigationKey) ? temporaryDigest(token,navigationKey) : null])], true);
     return rows[0];
   }
+  async function verifyCredentials(name: string, password: unknown, address: string) {
+    if (typeof password !== 'string' || Buffer.byteLength(password) > 72) throw invalid();
+    const login = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+    const limits = [digest('ip:' + address), digest('login:' + login)];
+    const counted = await db.batch(limits.map(key => q(`INSERT INTO finance_v2.auth_login_limits(key_hash) VALUES ($1)
+      ON CONFLICT(key_hash) DO UPDATE SET attempts=CASE WHEN auth_login_limits.window_start < CURRENT_TIMESTAMP-INTERVAL '15 minutes' THEN 1 ELSE auth_login_limits.attempts+1 END,
+      window_start=CASE WHEN auth_login_limits.window_start < CURRENT_TIMESTAMP-INTERVAL '15 minutes' THEN CURRENT_TIMESTAMP ELSE auth_login_limits.window_start END RETURNING attempts`, [key])), false);
+    if (counted.some(r => Number(r[0].attempts) > 10)) throw new FoundationError(429, 'Muitas tentativas. Aguarde alguns minutos e tente novamente.');
+    const [users] = await db.batch([q(`SELECT c.user_id AS id,m.role,c.password_hash,c.password_version,u.display_name AS name
+      FROM finance_v2.auth_credentials c JOIN finance_v2.app_users u ON u.id=c.user_id
+      JOIN finance_v2.household_memberships m ON m.user_id=c.user_id AND m.household_id=$2
+      WHERE c.login=$1 AND c.enabled AND m.role IN ('owner','editor')`, [login, DEFAULT_HOUSEHOLD_ID])], true);
+    const user = users[0];
+    const matches = await bcrypt.compare(password, user?.password_hash as string ?? await dummyHash);
+    if (!user || !matches) throw invalid();
+    return { loginLimit: limits[1], user };
+  }
   return {
+    verifyCredentials,
     async login(value: unknown, address: string, previous?: string) {
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalid();
       const v = value as Record<string, unknown>;
@@ -32,26 +50,14 @@ export function createAuthService(db: Transport = neonTransport) {
         typeof v.password !== 'string' || v.login.length > 80 || Buffer.byteLength(v.password) > 72 ||
         (v.remember !== undefined && typeof v.remember !== 'boolean')) throw invalid();
       if (v.remember !== true && (typeof v.navigationKey !== 'string' || !/^[0-9a-f]{64}$/.test(v.navigationKey))) throw invalid();
-      const login = v.login.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
-      const limits = [digest('ip:' + address), digest('login:' + login)];
-      const counted = await db.batch(limits.map(key => q(`INSERT INTO finance_v2.auth_login_limits(key_hash) VALUES ($1)
-        ON CONFLICT(key_hash) DO UPDATE SET attempts=CASE WHEN auth_login_limits.window_start < CURRENT_TIMESTAMP-INTERVAL '15 minutes' THEN 1 ELSE auth_login_limits.attempts+1 END,
-        window_start=CASE WHEN auth_login_limits.window_start < CURRENT_TIMESTAMP-INTERVAL '15 minutes' THEN CURRENT_TIMESTAMP ELSE auth_login_limits.window_start END RETURNING attempts`, [key])), false);
-      if (counted.some(r => Number(r[0].attempts) > 10)) throw new FoundationError(429, 'Muitas tentativas. Aguarde alguns minutos e tente novamente.');
-      const [users] = await db.batch([q(`SELECT c.user_id AS id,m.role,c.password_hash,c.password_version,u.display_name AS name
-        FROM finance_v2.auth_credentials c JOIN finance_v2.app_users u ON u.id=c.user_id
-        JOIN finance_v2.household_memberships m ON m.user_id=c.user_id AND m.household_id=$2
-        WHERE c.login=$1 AND c.enabled AND m.role IN ('owner','editor')`, [login, DEFAULT_HOUSEHOLD_ID])], true);
-      const user = users[0];
-      const matches = await bcrypt.compare(v.password, user?.password_hash as string ?? await dummyHash);
-      if (!user || !matches) throw invalid();
+      const { loginLimit, user } = await verifyCredentials(v.login, v.password, address);
       const token = randomBytes(32).toString('base64url');
       const persistent = v.remember === true;
       const age = persistent ? 30 * 86400 : 8 * 3600;
       const writes = [q(`INSERT INTO finance_v2.auth_sessions(token_hash,user_id,password_version,persistent,expires_at,absolute_expires_at)
         VALUES($1,$2,$3,$4,CURRENT_TIMESTAMP+$5::integer*INTERVAL '1 second',CURRENT_TIMESTAMP+$6::integer*INTERVAL '1 second')`,
         [persistent ? digest(token) : temporaryDigest(token,v.navigationKey as string), user.id, user.password_version, persistent, age, persistent ? 90*86400 : age])];
-      writes.push(q('DELETE FROM finance_v2.auth_login_limits WHERE key_hash=$1', [limits[1]]));
+      writes.push(q('DELETE FROM finance_v2.auth_login_limits WHERE key_hash=$1', [loginLimit]));
       if (previous && /^[A-Za-z0-9_-]{43}$/.test(previous)) writes.push(q('DELETE FROM finance_v2.auth_sessions WHERE token_hash=$1',[digest(previous)]));
       // Expired auth records only; no financial or legacy data is touched.
       writes.push(q('DELETE FROM finance_v2.auth_sessions WHERE expires_at<CURRENT_TIMESTAMP'));
